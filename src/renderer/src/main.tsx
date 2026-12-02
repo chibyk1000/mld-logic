@@ -1,3 +1,4 @@
+import './lib/tauri-api'
 import './assets/main.css'
 
 import { StrictMode } from 'react'
@@ -8,8 +9,7 @@ import { HashRouter } from 'react-router-dom'
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <HashRouter>
-      
-    <App />
-      </HashRouter>
+      <App />
+    </HashRouter>
   </StrictMode>
 )

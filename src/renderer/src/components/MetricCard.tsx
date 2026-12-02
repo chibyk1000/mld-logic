@@ -1,7 +1,6 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@renderer/components/ui/card'
+import { Card, CardContent } from '@renderer/components/ui/card'
 import { cn } from '@renderer/lib/utils'
 import { LucideIcon } from 'lucide-react'
-
 
 interface MetricCardProps {
   title: string
@@ -22,27 +21,43 @@ export function MetricCard({
   variant = 'default'
 }: MetricCardProps) {
   const variantStyles = {
-    default: 'bg-primary/10 text-primary',
-    success: 'bg-green-500/10 text-green-500',
-    warning: 'bg-yellow-500/10 text-yellow-500',
-    destructive: 'bg-rose-600/10 text-rose-600'
+    default: 'bg-primary/[0.07] text-primary ring-1 ring-primary/10',
+    success: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70',
+    warning: 'bg-accent/15 text-amber-800 ring-1 ring-accent/30',
+    destructive: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200/70'
   }
 
   return (
-    <Card className="shadow-sm  transition-shadow">
-      <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
-        <div className={cn('p-2 rounded-lg', variantStyles[variant])}>
-          <Icon className="h-4 w-4" />
+    <Card className="group rounded-2xl border-slate-200/80 py-0 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(3,44,76,0.07)]">
+      <CardContent className="p-5">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[13px] font-medium text-slate-500">{title}</p>
+          <div
+            className={cn(
+              'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105',
+              variantStyles[variant]
+            )}
+          >
+            <Icon className="h-[18px] w-[18px]" />
+          </div>
         </div>
-      </CardHeader>
-      <CardContent>
-        <div className="text-2xl font-bold text-foreground">{value}</div>
-        {trend && (
-          <p className={cn('text-xs mt-1', trend.positive ? 'text-green-500' : 'text-rose-500')}>
-            {trend.value}
-          </p>
-        )}
+        <div className="mt-4 flex items-baseline justify-between gap-2">
+          <div className="text-2xl font-bold tracking-tight text-primary tabular-nums">
+            {value ?? 0}
+          </div>
+          {trend && (
+            <span
+              className={cn(
+                'rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                trend.positive
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-rose-50 text-rose-700'
+              )}
+            >
+              {trend.value}
+            </span>
+          )}
+        </div>
       </CardContent>
     </Card>
   )

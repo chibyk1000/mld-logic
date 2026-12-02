@@ -2,6 +2,15 @@
 
 import { useEffect, useState } from 'react'
 import { toast } from 'react-toastify'
+import {
+  CheckCircle2,
+  Clock,
+  MoreHorizontal,
+  PackageOpen,
+  Search,
+  Trash2,
+  Truck
+} from 'lucide-react'
 
 import {
   Card,
@@ -12,6 +21,7 @@ import {
 } from '@renderer/components/ui/card'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
+import { Input } from '@renderer/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -25,47 +35,60 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@renderer/components/ui/dropdown-menu'
-
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@renderer/components/ui/table'
+import { MetricCard } from '@renderer/components/MetricCard'
 import { EditOrderModal } from '@renderer/components/edit-order-modal'
-import { Trash2, MoreHorizontal } from 'lucide-react'
+
 const ORDER_STATUSES = ['pending', 'in-progress', 'delivered', 'cancelled'] as const
 
-const statusColors: Record<string, string> = {
-  pending: 'bg-yellow-100 text-yellow-800',
-  'in-progress': 'bg-blue-100 text-blue-800',
-  delivered: 'bg-green-100 text-green-800',
-  cancelled: 'bg-red-100 text-red-800'
+const statusBadgeVariant: Record<string, 'warning' | 'default' | 'success' | 'destructive'> = {
+  pending: 'warning',
+  'in-progress': 'default',
+  delivered: 'success',
+  completed: 'success',
+  cancelled: 'destructive'
 }
 
 export function OrdersList() {
   const [orders, setOrders] = useState<any[]>([])
   const [agents, setAgents] = useState<any[]>([])
-  const [selectedOrder, setSelectedOrder] = useState<any>(null)
+  const [selectedOrder] = useState<any>(null)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
   const [filterStatus, setFilterStatus] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [agentFilter, setAgentFilter] = useState<'all' | 'unassigned' | string>('all')
   const [currentPage, setCurrentPage] = useState(1)
-  const pageSize = 10 // Number of rows per page
+  const pageSize = 10
 
   const handleUpdateStatus = async (orderId: string, status: string) => {
     try {
-      /* @ts-ignore */
-      await window.api.updateDeliveryStatus(orderId, status)
-
+      const res = await window.api.updateDeliveryStatus(orderId, status)
+      if (res?.error) {
+        toast.error(res.error)
+        return
+      }
       toast.success('Order status updated')
       loadOrders()
-    } catch (err) {
+    } catch {
       toast.error('Failed to update order status')
     }
   }
 
   const loadOrders = async () => {
     try {
-      const list = await window.api.listDeliveryOrders()
-      const agentList = await window.api.listAgents()
-      setAgents(agentList.data)
-      setOrders(list.data)
+      const [list, agentList] = await Promise.all([
+        window.api.listDeliveryOrders(),
+        window.api.listAgents()
+      ])
+      setAgents(agentList.data || [])
+      setOrders(list.data || [])
     } catch (err) {
       console.error(err)
       toast.error('Failed to load orders.')
@@ -82,9 +105,8 @@ export function OrdersList() {
 
   const handleDeleteClick = async (id: string) => {
     if (!confirm('Are you sure you want to delete this order?')) return
-
     try {
-      //   await window.api.deleteOrder(id)
+      await window.api.deleteDeliveryOrder(id)
       toast.success('Order deleted')
       loadOrders()
     } catch {
@@ -92,34 +114,28 @@ export function OrdersList() {
     }
   }
 
-  console.log(orders)
-
   const handleAssignAgent = async (orderId: string, agentId: string) => {
     try {
-      /* @ts-ignore */
       await window.api.assignAgent(orderId, agentId === 'Unassigned' ? null : agentId)
       toast.success('Agent assigned successfully')
       loadOrders()
-    } catch (err) {
+    } catch {
       toast.error('Failed to assign agent')
     }
   }
+
   const filteredOrders =
     orders?.filter((order) => {
       const query = searchQuery.toLowerCase()
-
       const orderNumber = `ord-${order.id.slice(0, 6)}`.toLowerCase()
       const clientName =
         order.client?.fullName?.toLowerCase() || order.vendor?.companyName?.toLowerCase() || ''
-
       const agentName = agents.find((a) => a.id === order.agentId)?.fullName?.toLowerCase() || ''
 
       const matchesSearch =
         orderNumber.includes(query) || clientName.includes(query) || agentName.includes(query)
-
       const matchesStatus =
-        filterStatus === 'all' ? true : order.status.toLowerCase() === filterStatus.toLowerCase()
-
+        filterStatus === 'all' ? true : order.status?.toLowerCase() === filterStatus.toLowerCase()
       const matchesAgent =
         agentFilter === 'all'
           ? true
@@ -129,125 +145,169 @@ export function OrdersList() {
 
       return matchesSearch && matchesStatus && matchesAgent
     }) ?? []
-const paginatedOrders = filteredOrders.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize))
+  const paginatedOrders = filteredOrders.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  const pendingCount = orders.filter((o) => o.status?.toLowerCase() === 'pending').length
+  const inProgressCount = orders.filter((o) => o.status?.toLowerCase() === 'in-progress').length
+  const deliveredCount = orders.filter((o) =>
+    ['delivered', 'completed'].includes(o.status?.toLowerCase())
+  ).length
 
   return (
     <div className="space-y-6">
-      {/* Filter Section */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <span>Orders Management</span>
+      {/* Header */}
+      <div>
+        <h2 className="text-2xl font-bold tracking-tight text-primary">Orders Management</h2>
+        <p className="text-sm text-muted-foreground mt-0.5">
+          Track, assign delivery agents, and update shipment statuses in real time
+        </p>
+      </div>
 
-            <div className="flex flex-col md:flex-row gap-3">
-              {/* Search */}
-              <input
-                className="h-10 rounded-md border px-3 text-sm"
-                placeholder="Search order, client, agent..."
+      {/* KPI Metrics */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard title="Total Orders" value={orders.length.toLocaleString()} icon={PackageOpen} />
+        <MetricCard
+          title="Pending"
+          value={pendingCount.toLocaleString()}
+          icon={Clock}
+          variant="warning"
+        />
+        <MetricCard title="In Progress" value={inProgressCount.toLocaleString()} icon={Truck} />
+        <MetricCard
+          title="Delivered"
+          value={deliveredCount.toLocaleString()}
+          icon={CheckCircle2}
+          variant="success"
+        />
+      </div>
+
+      {/* Orders Table Card */}
+      <Card>
+        <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <CardTitle className="text-base">Delivery Orders</CardTitle>
+            <CardDescription>{filteredOrders.length} orders matching filters</CardDescription>
+          </div>
+
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+              <Input
+                placeholder="Search order #, client, agent..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 sm:w-64 bg-slate-50/70"
               />
-
-              {/* Status Filter */}
-              <Select value={filterStatus} onValueChange={setFilterStatus}>
-                <SelectTrigger className="w-44">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Orders</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="in-progress">In Progress</SelectItem>
-                  <SelectItem value="delivered">Delivered</SelectItem>
-                  <SelectItem value="cancelled">Cancelled</SelectItem>
-                </SelectContent>
-              </Select>
-
-              {/* Agent Filter */}
-              <Select value={agentFilter} onValueChange={setAgentFilter}>
-                <SelectTrigger className="w-44">
-                  <SelectValue placeholder="Agent" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Agents</SelectItem>
-                  <SelectItem value="unassigned">Unassigned</SelectItem>
-                  {agents.map((agent) => (
-                    <SelectItem key={agent.id} value={agent.id}>
-                      {agent.fullName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
             </div>
-          </CardTitle>
 
-          <CardDescription>Manage, edit, assign, and track delivery orders</CardDescription>
+            <Select value={filterStatus} onValueChange={setFilterStatus}>
+              <SelectTrigger className="sm:w-40 bg-slate-50/70">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="in-progress">In Progress</SelectItem>
+                <SelectItem value="delivered">Delivered</SelectItem>
+                <SelectItem value="cancelled">Cancelled</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={agentFilter} onValueChange={setAgentFilter}>
+              <SelectTrigger className="sm:w-44 bg-slate-50/70">
+                <SelectValue placeholder="Agent" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Agents</SelectItem>
+                <SelectItem value="unassigned">Unassigned</SelectItem>
+                {agents.map((agent) => (
+                  <SelectItem key={agent.id} value={agent.id}>
+                    {agent.fullName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </CardHeader>
-      </Card>
 
-      {/* Orders Table */}
-      <Card className="p-0">
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b bg-muted">
-                  <th className="px-6 py-3 text-left">Order #</th>
-                  <th className="px-6 py-3 text-left">Client</th>
-                  <th className="px-6 py-3 text-left">Status</th>
-                  <th className="px-6 py-3 text-left">Agent</th>
-                  <th className="px-6 py-3 text-left">Amount</th>
-                  <th className="px-6 py-3 text-left">Charge</th>
-                  <th className="px-6 py-3 text-left">Actions</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {paginatedOrders.map((order) => {
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Order #</TableHead>
+                <TableHead>Client</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Assigned Agent</TableHead>
+                <TableHead className="text-right">Received</TableHead>
+                <TableHead className="text-right">Total Charge</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {paginatedOrders.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                    No orders found with the selected filters
+                  </TableCell>
+                </TableRow>
+              ) : (
+                paginatedOrders.map((order) => {
                   const orderNumber = `ORD-${order.id.slice(0, 6).toUpperCase()}`
                   const clientName =
                     order.client?.fullName || order.vendor?.companyName || 'Unknown'
+                  const totalCharge =
+                    Number(order.serviceCharge || 0) + Number(order.additionalCharge || 0)
 
                   return (
-                    <tr key={order.id} className="border-b hover:bg-muted/50">
-                      <td className="px-6 py-4 font-medium">{orderNumber}</td>
-
-                      <td className="px-6 py-4">
-                        <p className="font-medium">{clientName}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {order.client ? 'regular' : 'vip'}
-                        </p>
-                      </td>
-
-                      <td className="px-6 py-4">
+                    <TableRow key={order.id}>
+                      <TableCell>
+                        <span className="rounded-md bg-primary/[0.06] px-2.5 py-1 font-mono text-xs font-semibold text-primary">
+                          {orderNumber}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-slate-800">{clientName}</span>
+                          <Badge
+                            variant={order.client ? 'secondary' : 'warning'}
+                            className="text-[10px] uppercase"
+                          >
+                            {order.client ? 'Regular' : 'VIP'}
+                          </Badge>
+                        </div>
+                      </TableCell>
+                      <TableCell>
                         <Select
-                          value={order.status.toLowerCase()}
+                          value={(order.status || 'pending').toLowerCase()}
                           onValueChange={(val) => handleUpdateStatus(order.id, val)}
                         >
-                          <SelectTrigger className="w-40">
+                          <SelectTrigger className="h-8 w-36 bg-white">
                             <SelectValue />
                           </SelectTrigger>
-
                           <SelectContent>
                             {ORDER_STATUSES.map((status) => (
                               <SelectItem key={status} value={status}>
-                                <Badge className={statusColors[status]}>
+                                <Badge
+                                  variant={statusBadgeVariant[status] || 'secondary'}
+                                  className="capitalize"
+                                >
                                   {status.replace('-', ' ')}
                                 </Badge>
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
-                      </td>
-
-                      <td className="px-6 py-4">
+                      </TableCell>
+                      <TableCell>
                         <Select
                           value={order.agentId || 'Unassigned'}
                           onValueChange={(val) => handleAssignAgent(order.id, val)}
                         >
-                          <SelectTrigger className="w-40">
+                          <SelectTrigger className="h-8 w-40 bg-white">
                             <SelectValue />
                           </SelectTrigger>
-
                           <SelectContent>
                             {agents.map((agent) => (
                               <SelectItem key={agent.id} value={agent.id}>
@@ -257,68 +317,62 @@ const paginatedOrders = filteredOrders.slice((currentPage - 1) * pageSize, curre
                             <SelectItem value="Unassigned">Unassigned</SelectItem>
                           </SelectContent>
                         </Select>
-                      </td>
-
-                      <td className="px-6 py-4">₦{order.amountReceived}</td>
-                      <td className="px-6 py-4">₦{order.serviceCharge + order.additionalCharge}</td>
-
-                      <td className="px-6 py-4">
+                      </TableCell>
+                      <TableCell className="text-right font-medium text-slate-700 tabular-nums">
+                        ₦{Number(order.amountReceived || 0).toLocaleString()}
+                      </TableCell>
+                      <TableCell className="text-right font-semibold text-primary tabular-nums">
+                        ₦{totalCharge.toLocaleString()}
+                      </TableCell>
+                      <TableCell className="text-right">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="sm">
-                              <MoreHorizontal className="h-4 w-4" />
+                            <Button variant="ghost" size="icon-sm">
+                              <MoreHorizontal className="size-4 text-slate-600" />
                             </Button>
                           </DropdownMenuTrigger>
-
                           <DropdownMenuContent align="end">
-                            {/* <DropdownMenuItem onClick={() => handleEditClick(order)}>
-                                <Edit2 className="mr-2 h-4 w-4" />
-                                Edit Order
-                              </DropdownMenuItem> */}
-
                             <DropdownMenuItem
                               onClick={() => handleDeleteClick(order.id)}
-                              className="text-destructive"
+                              className="text-destructive focus:text-destructive"
                             >
-                              <Trash2 className="mr-2 h-4 w-4" />
+                              <Trash2 className="mr-2 size-4" />
                               Delete Order
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   )
-                })}
-              </tbody>
-            </table>
-            <div className="flex justify-between items-center mt-4">
+                })
+              )}
+            </TableBody>
+          </Table>
+
+          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-muted-foreground">
+            <span>
+              Page <strong className="text-primary">{currentPage}</strong> of{' '}
+              <strong className="text-primary">{totalPages}</strong>
+            </span>
+            <div className="flex gap-2">
               <Button
+                variant="outline"
                 size="sm"
                 disabled={currentPage === 1}
                 onClick={() => setCurrentPage((prev) => prev - 1)}
               >
                 Previous
               </Button>
-
-              <span>
-                Page {currentPage} of {Math.ceil(filteredOrders.length / pageSize)}
-              </span>
-
               <Button
+                variant="outline"
                 size="sm"
-                disabled={currentPage === Math.ceil(filteredOrders.length / pageSize)}
+                disabled={currentPage >= totalPages}
                 onClick={() => setCurrentPage((prev) => prev + 1)}
               >
                 Next
               </Button>
             </div>
           </div>
-
-          {filteredOrders.length === 0 && (
-            <div className="p-8 text-center text-muted-foreground">
-              No orders found with the selected filter.
-            </div>
-          )}
         </CardContent>
       </Card>
 

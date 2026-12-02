@@ -1,150 +1,220 @@
 import { Dispatch, SetStateAction, useState } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@renderer/components/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import {
-  BarChart,
   Bar,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
+  BarChart,
   CartesianGrid,
+  Line,
+  LineChart,
   ResponsiveContainer,
-  Legend
+  XAxis,
+  YAxis
 } from 'recharts'
+
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle
+} from '@renderer/components/ui/card'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@renderer/components/ui/chart'
-
-
 
 const chartConfig = {
   requested: {
     label: 'Requested',
-    color: 'green'
+    color: '#032C4C'
   },
   delivered: {
     label: 'Delivered',
-    color: 'hsl(var(--success))'
+    color: 'oklch(0.73 0.13 70)'
   },
   failed: {
     label: 'Failed',
-    color: 'hsl(var(--destructive))'
+    color: '#E11D48'
   }
 }
 
-export function ClientPerformanceAnalytics({ stats,  }: {
+export function ClientPerformanceAnalytics({
+  stats
+}: {
   stats: {
     weekly: {
-      period: string;
-      requested: number;
-      delivered: number;
-      failed: number;
-    }[];
+      period: string
+      requested: number
+      delivered: number
+      failed: number
+    }[]
     monthly: {
-      period: string;
-      requested: number;
-      delivered: number;
-      failed: number;
+      period: string
+      requested: number
+      delivered: number
+      failed: number
     }[]
   }
-
-  setStats: Dispatch<SetStateAction<{
-    weekly: {
-      period: string;
-      requested: number;
-      delivered: number;
-      failed: number;
-    }[];
-    monthly: {
-      period: string;
-      requested: number;
-      delivered: number;
-      failed: number;
-    }[]
-  }>>;
-
+  setStats: Dispatch<
+    SetStateAction<{
+      weekly: {
+        period: string
+        requested: number
+        delivered: number
+        failed: number
+      }[]
+      monthly: {
+        period: string
+        requested: number
+        delivered: number
+        failed: number
+      }[]
+    }>
+  >
 }) {
   const [period, setPeriod] = useState<'weekly' | 'monthly'>('weekly')
 
-
-    const data = period === 'weekly' ? stats.weekly : stats.monthly
+  const data = period === 'weekly' ? stats.weekly : stats.monthly
   const totalRequested = data.reduce((sum, item) => sum + item.requested, 0)
   const totalDelivered = data.reduce((sum, item) => sum + item.delivered, 0)
-const successRate =
-  totalRequested > 0 ? Number(((totalDelivered / totalRequested) * 100).toFixed(1)) : 0
-
+  const successRate =
+    totalRequested > 0 ? Number(((totalDelivered / totalRequested) * 100).toFixed(1)) : 0
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Performance Analytics</CardTitle>
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <CardTitle className="text-base">Performance Analytics</CardTitle>
+          <CardDescription>Order fulfillment trends and delivery success rate</CardDescription>
+        </div>
+
+        <div className="flex items-center gap-4 text-xs font-medium text-slate-600">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#032C4C]" />
+            Requested
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-accent" />
+            Delivered
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+            Failed
+          </span>
+        </div>
       </CardHeader>
+
       <CardContent className="space-y-6">
-        <div className="grid grid-cols-3 gap-4">
-          <div className="text-center p-4 bg-muted/50 rounded-lg">
-            <p className="text-sm text-muted-foreground">Orders Requested</p>
-            <p className="text-2xl font-bold text-foreground mt-1">{totalRequested}</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+            <p className="text-xs font-medium text-muted-foreground">Orders Requested</p>
+            <p className="mt-1 text-2xl font-bold text-primary tabular-nums">
+              {totalRequested.toLocaleString()}
+            </p>
           </div>
-          <div className="text-center p-4 bg-muted/50 rounded-lg">
-            <p className="text-sm text-muted-foreground">Delivered</p>
-            <p className="text-2xl font-bold text-success mt-1">{totalDelivered}</p>
+          <div className="rounded-xl border border-emerald-200/60 bg-emerald-50/50 p-4">
+            <p className="text-xs font-medium text-emerald-700/80">Delivered</p>
+            <p className="mt-1 text-2xl font-bold text-emerald-700 tabular-nums">
+              {totalDelivered.toLocaleString()}
+            </p>
           </div>
-          <div className="text-center p-4 bg-muted/50 rounded-lg">
-            <p className="text-sm text-muted-foreground">Success Rate</p>
-            <p className="text-2xl font-bold text-primary mt-1">{successRate}%</p>
+          <div className="rounded-xl border border-accent/30 bg-accent/10 p-4">
+            <p className="text-xs font-medium text-amber-900/80">Success Rate</p>
+            <p className="mt-1 text-2xl font-bold text-primary tabular-nums">{successRate}%</p>
           </div>
         </div>
 
         <Tabs value={period} onValueChange={(v) => setPeriod(v as 'weekly' | 'monthly')}>
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="weekly">Weekly Report</TabsTrigger>
-            <TabsTrigger value="monthly">Monthly Report</TabsTrigger>
+          <TabsList className="grid w-full max-w-xs grid-cols-2 rounded-xl bg-slate-100 p-1">
+            <TabsTrigger value="weekly" className="rounded-lg text-xs font-medium">
+              Weekly Report
+            </TabsTrigger>
+            <TabsTrigger value="monthly" className="rounded-lg text-xs font-medium">
+              Monthly Report
+            </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="weekly" className="space-y-4">
-            <ChartContainer config={chartConfig} className="h-[300px] w-full">
+          <TabsContent value="weekly" className="pt-4">
+            <ChartContainer config={chartConfig} className="h-[280px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={stats.weekly}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="" />
-                  <XAxis dataKey="period" stroke="hsl(var(--muted-foreground))" />
-                  <YAxis stroke="hsl(var(--muted-foreground))" />
+                <BarChart data={stats.weekly} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                  <XAxis
+                    dataKey="period"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: '#64748B', fontSize: 12 }}
+                  />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: '#64748B', fontSize: 12 }}
+                    allowDecimals={false}
+                  />
                   <ChartTooltip content={<ChartTooltipContent />} />
-                  <Legend />
-                  <Bar dataKey="requested" fill="orange" name="Requested" />
-                  <Bar dataKey="delivered" fill="green" name="Delivered" />
-                  <Bar dataKey="failed" fill="red" name="Failed" />
+                  <Bar
+                    dataKey="requested"
+                    fill="#032C4C"
+                    name="Requested"
+                    radius={[6, 6, 0, 0]}
+                    barSize={16}
+                  />
+                  <Bar
+                    dataKey="delivered"
+                    fill="oklch(0.73 0.13 70)"
+                    name="Delivered"
+                    radius={[6, 6, 0, 0]}
+                    barSize={16}
+                  />
+                  <Bar
+                    dataKey="failed"
+                    fill="#E11D48"
+                    name="Failed"
+                    radius={[6, 6, 0, 0]}
+                    barSize={16}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </ChartContainer>
           </TabsContent>
 
-          <TabsContent value="monthly" className="space-y-4">
-            <ChartContainer config={chartConfig} className="h-[300px] w-full">
+          <TabsContent value="monthly" className="pt-4">
+            <ChartContainer config={chartConfig} className="h-[280px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={stats.monthly}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="period" stroke="hsl(var(--muted-foreground))" />
-                  <YAxis stroke="hsl(var(--muted-foreground))" />
+                <LineChart data={stats.monthly} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                  <XAxis
+                    dataKey="period"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: '#64748B', fontSize: 12 }}
+                  />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: '#64748B', fontSize: 12 }}
+                    allowDecimals={false}
+                  />
                   <ChartTooltip content={<ChartTooltipContent />} />
-                  <Legend />
                   <Line
                     type="monotone"
                     dataKey="requested"
-                    stroke="hsl(var(--primary))"
-                    strokeWidth={2}
+                    stroke="#032C4C"
+                    strokeWidth={2.5}
+                    dot={{ r: 3.5, fill: '#032C4C' }}
                     name="Requested"
                   />
                   <Line
                     type="monotone"
                     dataKey="delivered"
-                    stroke="hsl(var(--success))"
-                    strokeWidth={2}
+                    stroke="oklch(0.73 0.13 70)"
+                    strokeWidth={2.5}
+                    dot={{ r: 3.5, fill: 'oklch(0.73 0.13 70)' }}
                     name="Delivered"
                   />
                   <Line
                     type="monotone"
                     dataKey="failed"
-                    stroke="hsl(var(--destructive))"
+                    stroke="#E11D48"
                     strokeWidth={2}
+                    dot={{ r: 3, fill: '#E11D48' }}
                     name="Failed"
                   />
                 </LineChart>

@@ -1,66 +1,53 @@
-name: Build Electron App
+name: Build Tauri App
 
 permissions:
   contents: write
+
 on:
   push:
     tags:
-      - 'v*'  
-    
-
+      - 'v*'
   pull_request:
     branches: [main]
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: 'macos-latest'
+            args: '--target aarch64-apple-darwin'
+          - platform: 'windows-latest'
+            args: ''
+
+    runs-on: ${{ matrix.platform }}
 
     steps:
-      # 1️⃣ Checkout code
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      # 2️⃣ Setup Node.js
       - name: Set up Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: 22.12
+          node-version: 22
 
-      # 3️⃣ Install dependencies
-      - name: Install dependencies
-        run: npm ci
-
-      # 4️⃣ Rebuild native modules for Electron
-      - name: Rebuild native modules
-        run: npx electron-rebuild -f -w better-sqlite3
-
-      # 5️⃣ Build Windows executable
-      - name: Build Electron .exe
-        run: npm run build:win
-
-
-      # 6️⃣ Upload artifact
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
         with:
-          name: app-build
-          path: dist/
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
 
-      # 7️⃣ Create GitHub Release (optional)
-      - name: Create GitHub Release
-        
-        uses: softprops/action-gh-release@v1
-        with:
-            tag_name: ${{ github.ref_name }}  # uses the pushed tag
-       
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Build Tauri app
+        uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # 8️⃣ Upload .exe to GitHub Release
-      - name: Upload Release Asset
-        uses: softprops/action-gh-release@v1
-        with:  
-          files: dist/*.exe
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
- 
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'MLD Logistics ${{ github.ref_name }}'
+          releaseBody: 'See the assets to download this version and install.'
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}

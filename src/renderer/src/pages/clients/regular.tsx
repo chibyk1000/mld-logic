@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react'
+import { DollarSign, Pencil, Plus, Search, Trash2, TrendingUp, Users } from 'lucide-react'
+import { toast } from 'react-toastify'
+
 import { Button } from '@renderer/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@renderer/components/ui/card'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle
+} from '@renderer/components/ui/card'
 import {
   Dialog,
   DialogContent,
@@ -17,30 +26,24 @@ import {
   TableRow
 } from '@renderer/components/ui/table'
 import { Badge } from '@renderer/components/ui/badge'
-import { Plus, TrendingUp, DollarSign, Users, Pencil, Trash2 } from 'lucide-react'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@renderer/components/ui/select'
+import { Input } from '@renderer/components/ui/input'
 import { MetricCard } from '@renderer/components/MetricCard'
 import { OrderForm } from '@renderer/components/OrderForm'
 import { ClientPerformanceAnalytics } from '@renderer/components/ClientPerformanceAnalytics'
 import { RegularClientForm } from '@renderer/pages/clients/regularClientForm'
-import { toast } from 'react-toastify'
-import { ClientGetPayload, DeliveryOrderGetPayload } from 'generated/prisma/models'
 import { RegularClientEditForm } from '@renderer/components/ClientEditForm'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@renderer/components/ui/select'
-import { Input } from '@renderer/components/ui/input'
+import { ClientWithOrders, DeliveryOrderWithRelations } from '@renderer/types/models'
 
-export type Clients = ClientGetPayload<{
-  include: {
-    deliveryOrders: true
-  }
-}>
-type Orders = DeliveryOrderGetPayload<{
-  include: {
-    vendor: true
-    client: true
-    product: true
-    agent: true
-  }
-}>
+export type Clients = ClientWithOrders
+type Orders = DeliveryOrderWithRelations
+
 export default function RegularClients() {
   const [isClientDialogOpen, setIsClientDialogOpen] = useState(false)
   const [isOrderDialogOpen, setIsOrderDialogOpen] = useState(false)
@@ -53,7 +56,7 @@ export default function RegularClients() {
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | 'COMPLETED' | 'PENDING'>('all')
   const [clientsPage, setClientsPage] = useState(1)
   const [ordersPage, setOrdersPage] = useState(1)
-  const pageSize = 10 // rows per page, you can adjust
+  const pageSize = 10
 
   const [totals, setTotals] = useState<{
     successRate: number
@@ -62,63 +65,49 @@ export default function RegularClients() {
     totalRequested: number
     totalRevenue: number
   }>({
-    totalRequested: 1,
+    successRate: 0,
     totalDelivered: 0,
     totalFailed: 0,
-    totalRevenue: 0,
-    successRate: 0
+    totalRequested: 0,
+    totalRevenue: 0
   })
+
   const [stats, setStats] = useState<{
-    weekly: {
-      period: string
-      requested: number
-      delivered: number
-      failed: number
-    }[]
-    monthly: {
-      period: string
-      requested: number
-      delivered: number
-      failed: number
-    }[]
-  }>({
-    monthly: [],
-    weekly: []
-  })
+    weekly: { period: string; requested: number; delivered: number; failed: number }[]
+    monthly: { period: string; requested: number; delivered: number; failed: number }[]
+  }>({ weekly: [], monthly: [] })
 
   const loadStats = async () => {
     try {
       const list = await window.api.getClientStats()
-      console.log(list)
-      if (list) {
-        setStats(list.data)
-        setTotals(list.data.totals)
-      }
+      setStats({
+        monthly: list.data?.monthly || [],
+        weekly: list.data?.weekly || []
+      })
+      if (list.data?.totals) setTotals(list.data.totals)
     } catch (err) {
       console.error(err)
-      toast.error('Failed to load products')
+      toast.error('Failed to load client stats.')
     }
   }
-  console.log(clients)
 
   const loadClients = async () => {
     try {
       const list = await window.api.listClients()
-
-      setClients(list.data)
+      setClients(list.data || [])
     } catch (err) {
       console.error(err)
-      toast.error('Failed to load products')
+      toast.error('Failed to load clients.')
     }
   }
+
   const loadOrders = async () => {
     try {
       const list = await window.api.listDeliveryOrders()
-
-      setOrders(list.data)
+      setOrders(list.data || [])
     } catch (err) {
       console.error(err)
-      toast.error('Failed to load products')
+      toast.error('Failed to load orders')
     }
   }
 
@@ -128,30 +117,25 @@ export default function RegularClients() {
     loadOrders()
   }, [])
 
-
-
-
   const handleEditClient = async (data: any) => {
     if (!selectedClient) return
     try {
-      const { deliveryOrders, ...rest } = data
+      const { deliveryOrders: _d, ...rest } = data
       const res = await window.api.updateClient(selectedClient.id, rest)
       if (res.error) {
         toast.error(res.error)
         return
       }
-      toast.success('Client updated ✔️')
+      toast.success('Client updated')
       setIsEditOpen(false)
       setSelectedClient(null)
       loadClients()
     } catch (err) {
-      console.log(err)
-
+      console.error(err)
       toast.error('Failed to update client')
     }
   }
 
-  // Delete client
   const handleDeleteClient = async (id: string) => {
     if (!confirm('Are you sure you want to delete this client?')) return
     try {
@@ -162,15 +146,15 @@ export default function RegularClients() {
       toast.error('Failed to delete client')
     }
   }
-useEffect(() => {
-  setClientsPage(1)
-}, [searchQuery, clientOrderFilter])
 
-useEffect(() => {
-  setOrdersPage(1)
-}, [orderStatusFilter])
+  useEffect(() => {
+    setClientsPage(1)
+  }, [searchQuery, clientOrderFilter])
 
-  // Open edit modal
+  useEffect(() => {
+    setOrdersPage(1)
+  }, [orderStatusFilter])
+
   const openEditModal = (client: any) => {
     setSelectedClient(client)
     setIsEditOpen(true)
@@ -178,70 +162,66 @@ useEffect(() => {
 
   const filteredOrders = orders.filter((order) => {
     if (!order.client) return false
-
-    const matchesStatus = orderStatusFilter === 'all' ? true : order.status === orderStatusFilter
-
-    return matchesStatus
+    return orderStatusFilter === 'all' ? true : order.status === orderStatusFilter
   })
-
-  console.log(filteredOrders)
 
   const filteredClients = clients.filter((client) => {
     const query = searchQuery.toLowerCase()
-
     const matchesSearch =
       client.fullName?.toLowerCase().includes(query) ||
       client.phone?.toLowerCase().includes(query) ||
       client.email?.toLowerCase().includes(query) ||
       client.address?.toLowerCase().includes(query)
-
     const matchesOrders =
       clientOrderFilter === 'all' ? true : (client.deliveryOrders?.length ?? 0) > 0
-
     return matchesSearch && matchesOrders
   })
 
-
+  const totalOrderPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize))
+  const totalClientPages = Math.max(1, Math.ceil(filteredClients.length / pageSize))
   const paginatedClients = filteredClients.slice(
     (clientsPage - 1) * pageSize,
     clientsPage * pageSize
   )
-
   const paginatedOrders = filteredOrders.slice((ordersPage - 1) * pageSize, ordersPage * pageSize)
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-3xl font-bold text-foreground">Regular Clients</h2>
-          <p className="text-muted-foreground mt-1">On-demand pick & drop and errand services</p>
+          <h2 className="text-2xl font-bold tracking-tight text-primary">Regular Clients</h2>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            On-demand pick & drop customers and direct delivery requests
+          </p>
         </div>
-        <div className="space-x-4">
+
+        <div className="flex flex-wrap gap-2.5">
           <Dialog open={isClientDialogOpen} onOpenChange={setIsClientDialogOpen}>
             <DialogTrigger asChild>
-              <Button variant={'secondary'}>
-                <Plus className="mr-2 h-4 w-4" />
-                Add Regular Client
+              <Button
+                variant="outline"
+                className="border-accent/50 bg-accent/10 text-[#032C4C] hover:bg-accent/20 font-medium"
+              >
+                <Plus className="size-4" />
+                Add Client
               </Button>
             </DialogTrigger>
-
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-w-lg rounded-2xl">
               <DialogHeader>
-                <DialogTitle>Create Regular Client</DialogTitle>
+                <DialogTitle className="text-primary">Create Regular Client</DialogTitle>
               </DialogHeader>
-
               <RegularClientForm
                 onClose={() => setIsClientDialogOpen(false)}
                 onSubmit={async (data) => {
-                  console.log('New client:', data)
-                  // TODO → call backend
                   const res = await window.api.createClient(data)
-
                   if (res.error) {
                     toast.error(res.error)
                     return
                   }
                   toast.success('Client added')
+                  setIsClientDialogOpen(false)
+                  loadClients()
                 }}
               />
             </DialogContent>
@@ -250,13 +230,13 @@ useEffect(() => {
           <Dialog open={isOrderDialogOpen} onOpenChange={setIsOrderDialogOpen}>
             <DialogTrigger asChild>
               <Button>
-                <Plus className="mr-2 h-4 w-4" />
+                <Plus className="size-4" />
                 New Order Request
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="max-w-2xl rounded-2xl">
               <DialogHeader>
-                <DialogTitle>Create Order Request</DialogTitle>
+                <DialogTitle className="text-primary">Create Order Request</DialogTitle>
               </DialogHeader>
               <OrderForm
                 onClose={() => setIsOrderDialogOpen(false)}
@@ -264,7 +244,8 @@ useEffect(() => {
                 onSubmit={async (data) => {
                   try {
                     if (!data.client) {
-                      return toast.error('please select client')
+                      toast.error('Please select a client')
+                      return
                     }
                     const payload = {
                       clientId: data.client,
@@ -282,20 +263,17 @@ useEffect(() => {
                     } as any
 
                     const res = await window.api.createClientDeliveryOrder(payload)
-
                     loadOrders()
-
                     if (res.error) {
                       toast.error(res.error)
                       return
                     }
-                    toast.success('Order created ✔️')
+                    toast.success('Order created')
                     setIsOrderDialogOpen(false)
                     await loadClients()
-                    return
+                    await loadStats()
                   } catch {
                     toast.error('Failed to create order')
-                    return
                   }
                 }}
                 clientType="regular"
@@ -304,11 +282,12 @@ useEffect(() => {
           </Dialog>
         </div>
       </div>
+
       {/* Edit Client Modal */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md rounded-2xl">
           <DialogHeader>
-            <DialogTitle>Edit Client</DialogTitle>
+            <DialogTitle className="text-primary">Edit Client</DialogTitle>
           </DialogHeader>
           {selectedClient && (
             <RegularClientEditForm
@@ -319,200 +298,239 @@ useEffect(() => {
           )}
         </DialogContent>
       </Dialog>
-      <div className="grid gap-4 md:grid-cols-3">
+
+      {/* KPIs */}
+      <div className="grid gap-4 sm:grid-cols-3">
         <MetricCard title="Total Customers" value={clients.length} icon={Users} />
         <MetricCard
           title="Completed Orders"
-          value={totals?.totalDelivered}
+          value={totals?.totalDelivered ?? 0}
           icon={TrendingUp}
           variant="success"
         />
         <MetricCard
           title="Total Revenue"
-          value={totals?.totalRevenue}
+          value={`₦${Number(totals?.totalRevenue || 0).toLocaleString()}`}
           icon={DollarSign}
-          variant="success"
+          variant="warning"
         />
       </div>
 
       <ClientPerformanceAnalytics setStats={setStats} stats={stats} />
 
+      {/* Recent Service Requests */}
       <Card>
-        <CardHeader>
-          <CardTitle>Recent Service Requests</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex justify-end mb-4">
-            <Select value={orderStatusFilter} onValueChange={(v) => setOrderStatusFilter(v as any)}>
-              <SelectTrigger className="w-[200px]">
-                <SelectValue placeholder="Filter by status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Orders</SelectItem>
-                <SelectItem value="COMPLETED">Completed</SelectItem>
-                <SelectItem value="PENDING">Pending</SelectItem>
-              </SelectContent>
-            </Select>
+        <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="text-base">Recent Service Requests</CardTitle>
+            <CardDescription>{filteredOrders.length} direct client orders</CardDescription>
           </div>
+          <Select value={orderStatusFilter} onValueChange={(v) => setOrderStatusFilter(v as any)}>
+            <SelectTrigger className="sm:w-44 bg-slate-50/70">
+              <SelectValue placeholder="Filter by status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Orders</SelectItem>
+              <SelectItem value="COMPLETED">Completed</SelectItem>
+              <SelectItem value="PENDING">Pending</SelectItem>
+            </SelectContent>
+          </Select>
+        </CardHeader>
 
+        <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Order ID</TableHead>
+                <TableHead>Order #</TableHead>
                 <TableHead>Customer</TableHead>
                 <TableHead>Phone</TableHead>
-
-                <TableHead>Cost</TableHead>
+                <TableHead className="text-right">Cost</TableHead>
                 <TableHead>Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {paginatedOrders.length === 0 && (
+              {paginatedOrders.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-6 text-muted-foreground">
+                  <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
                     No orders found
                   </TableCell>
                 </TableRow>
+              ) : (
+                paginatedOrders.map((order) => (
+                  <TableRow key={order.id}>
+                    <TableCell>
+                      <span className="rounded-md bg-primary/[0.06] px-2.5 py-1 font-mono text-xs font-semibold text-primary">
+                        ORD-{order.id.slice(0, 6).toUpperCase()}
+                      </span>
+                    </TableCell>
+                    <TableCell className="font-semibold text-slate-800">
+                      {order?.client?.fullName}
+                    </TableCell>
+                    <TableCell className="tabular-nums text-slate-600">
+                      {order?.client?.phone}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold text-primary tabular-nums">
+                      ₦
+                      {(
+                        Number(order.additionalCharge || 0) + Number(order.serviceCharge || 0)
+                      ).toLocaleString()}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          ['COMPLETED', 'DELIVERED'].includes(order.status) ? 'success' : 'warning'
+                        }
+                      >
+                        {order.status}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))
               )}
-
-              {paginatedOrders.map((order) => (
-                <TableRow key={order.id}>
-                  <TableCell className="font-medium">{order.id}</TableCell>
-                  {/*  @ts-ignore */}
-                  <TableCell>{order?.client.fullName}</TableCell>
-                  {/*  @ts-ignore */}
-                  <TableCell>{order?.client.phone}</TableCell>
-                  <TableCell className="font-medium">
-                    {/* @ts-ignore */}
-                    ₦{order.additionalCharge + order.serviceCharge}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={order.status === 'COMPLETED' ? 'default' : 'secondary'}>
-                      {order.status}
-                    </Badge>
-                  </TableCell>
-                </TableRow>
-              ))}
             </TableBody>
           </Table>
-          <div className="flex justify-between items-center mt-2">
-            <Button
-              size="sm"
-              disabled={ordersPage === 1}
-              onClick={() => setOrdersPage((prev) => prev - 1)}
-            >
-              Previous
-            </Button>
+
+          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-muted-foreground">
             <span>
-              Page {ordersPage} of {Math.ceil(filteredOrders.length / pageSize)}
+              Page <strong className="text-primary">{ordersPage}</strong> of{' '}
+              <strong className="text-primary">{totalOrderPages}</strong>
             </span>
-            <Button
-              size="sm"
-              disabled={ordersPage === Math.ceil(filteredOrders.length / pageSize)}
-              onClick={() => setOrdersPage((prev) => prev + 1)}
-            >
-              Next
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={ordersPage === 1}
+                onClick={() => setOrdersPage((prev) => prev - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={ordersPage >= totalOrderPages}
+                onClick={() => setOrdersPage((prev) => prev + 1)}
+              >
+                Next
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Regular Clients table</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col md:flex-row gap-4 mb-4">
-            {/* Search */}
-            <Input
-              placeholder="Search name, phone, email or address..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="md:max-w-sm"
-            />
 
-            {/* Orders Filter */}
+      {/* Regular Clients Directory */}
+      <Card>
+        <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <CardTitle className="text-base">Customer Directory</CardTitle>
+            <CardDescription>{filteredClients.length} regular clients</CardDescription>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+              <Input
+                placeholder="Search name, phone, email, address..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 sm:w-64 bg-slate-50/70"
+              />
+            </div>
+
             <Select value={clientOrderFilter} onValueChange={(v) => setClientOrderFilter(v as any)}>
-              <SelectTrigger className="md:w-[200px]">
+              <SelectTrigger className="sm:w-44 bg-slate-50/70">
                 <SelectValue placeholder="Orders" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Clients</SelectItem>
-                <SelectItem value="with-orders">Clients With Orders</SelectItem>
+                <SelectItem value="with-orders">With Orders</SelectItem>
               </SelectContent>
             </Select>
           </div>
+        </CardHeader>
 
+        <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>ID</TableHead>
-                <TableHead>Name</TableHead>
+                <TableHead>Customer</TableHead>
                 <TableHead>Phone</TableHead>
-                <TableHead>Address</TableHead>
                 <TableHead>Email</TableHead>
-                <TableHead>Action</TableHead>
+                <TableHead>Address</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {paginatedClients.length === 0 && (
+              {paginatedClients.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-6 text-muted-foreground">
+                  <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
                     No clients found
                   </TableCell>
                 </TableRow>
+              ) : (
+                paginatedClients.map((client) => (
+                  <TableRow key={client.id}>
+                    <TableCell>
+                      <div>
+                        <p className="font-semibold text-primary">{client.fullName}</p>
+                        <p className="font-mono text-[11px] text-slate-400">
+                          {client.id.slice(0, 8).toUpperCase()}
+                        </p>
+                      </div>
+                    </TableCell>
+                    <TableCell className="tabular-nums text-slate-600">{client.phone}</TableCell>
+                    <TableCell className="text-slate-600">{client.email || '—'}</TableCell>
+                    <TableCell className="max-w-xs truncate text-slate-600">
+                      {client.address || '—'}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          onClick={() => openEditModal(client)}
+                          title="Edit Client"
+                        >
+                          <Pencil className="size-4 text-slate-600" />
+                        </Button>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          onClick={() => handleDeleteClient(client.id)}
+                          title="Delete Client"
+                          className="hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="size-4 text-rose-500" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
               )}
-
-              {paginatedClients.map((order) => (
-                <TableRow key={order.id}>
-                  <TableCell className="font-medium">{order.id}</TableCell>
-                  <TableCell>{order.fullName}</TableCell>
-                  <TableCell>{order.phone}</TableCell>
-                  <TableCell className="font-medium">{order.address}</TableCell>
-                  <TableCell className="font-medium">{order.email}</TableCell>
-
-                  <TableCell className="text-right flex gap-2 justify-end">
-                    {/* Edit */}
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      onClick={() => openEditModal(order)}
-                      title="Edit Client"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-
-                    {/* Delete */}
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      onClick={() => handleDeleteClient(order.id)}
-                      title="Delete Client"
-                    >
-                      <Trash2 className="h-4 w-4 text-red-500" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
             </TableBody>
           </Table>
-          <div className="flex justify-between items-center mt-2">
-            <Button
-              size="sm"
-              disabled={clientsPage === 1}
-              onClick={() => setClientsPage((prev) => prev - 1)}
-            >
-              Previous
-            </Button>
+
+          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-muted-foreground">
             <span>
-              Page {clientsPage} of {Math.ceil(filteredClients.length / pageSize)}
+              Page <strong className="text-primary">{clientsPage}</strong> of{' '}
+              <strong className="text-primary">{totalClientPages}</strong>
             </span>
-            <Button
-              size="sm"
-              disabled={clientsPage === Math.ceil(filteredClients.length / pageSize)}
-              onClick={() => setClientsPage((prev) => prev + 1)}
-            >
-              Next
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={clientsPage === 1}
+                onClick={() => setClientsPage((prev) => prev - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={clientsPage >= totalClientPages}
+                onClick={() => setClientsPage((prev) => prev + 1)}
+              >
+                Next
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>

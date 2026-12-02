@@ -1,75 +1,104 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@renderer/components/ui/card'
 import { useEffect, useState } from 'react'
 import { toast } from 'react-toastify'
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis
+} from 'recharts'
 
-const chartData = [
-  { name: 'Jan', shipment: 70, delivery: 85 },
-  { name: 'Feb', shipment: 50, delivery: 45 },
-  { name: 'Mar', shipment: 65, delivery: 70 },
-  { name: 'Apr', shipment: 35, delivery: 20 },
-  { name: 'May', shipment: 60, delivery: 75 },
-  { name: 'Jun', shipment: 40, delivery: 60 },
-  { name: 'Jul', shipment: 55, delivery: 68 },
-  { name: 'Aug', shipment: 72, delivery: 88 },
-  { name: 'Sep', shipment: 50, delivery: 30 },
-  { name: 'Oct', shipment: 58, delivery: 62 },
-  { name: 'Nov', shipment: 66, delivery: 78 },
-  { name: 'Dec', shipment: 75, delivery: 90 }
-]
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle
+} from '@renderer/components/ui/card'
 
 export function ShipmentsAnalytics() {
+  const [analytics, setAnalytics] = useState<any[]>([])
 
-      const [analytics, setAnalytics] = useState<any>()
-      const loadClients = async () => {
-        try {
-          const list = await window.api.getDashboardShipmentAnalytics()
-          console.log(list)
+  const loadAnalytics = async () => {
+    try {
+      const list = await window.api.getDashboardShipmentAnalytics()
+      setAnalytics(list?.chartData || [])
+    } catch (err) {
+      console.error(err)
+      toast.error('Failed to load shipments analytics.')
+    }
+  }
 
-          setAnalytics(list.chartData)
-        } catch (err) {
-          console.error(err)
-          toast.error('Failed to load clients.')
-        }
-      }
+  useEffect(() => {
+    loadAnalytics()
+  }, [])
 
-      useEffect(() => {
-        loadClients()
-      }, [])
-
-  
   return (
-    <Card className="col-span-2">
-      <CardHeader>
-        <CardTitle className="text-lg">Shipments Analytics</CardTitle>
+    <Card className="xl:col-span-2">
+      <CardHeader className="flex flex-row items-center justify-between">
+        <div>
+          <CardTitle className="text-base">Shipments Analytics</CardTitle>
+          <CardDescription>Monthly shipments volume vs. completed deliveries</CardDescription>
+        </div>
+        <div className="hidden sm:flex items-center gap-4 text-xs font-medium text-slate-600">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#032C4C]" />
+            Shipments
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-accent" />
+            Deliveries
+          </span>
+        </div>
       </CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={analytics} margin={{ top: 20, right: 20, left: 0, bottom: 0 }}>
-            <XAxis dataKey="name" stroke="hsl(var(--muted-foreground))" fontSize={12} />
-            <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} />
+          <BarChart
+            data={analytics}
+            margin={{ top: 10, right: 12, left: -12, bottom: 0 }}
+            barGap={6}
+          >
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+            <XAxis
+              dataKey="name"
+              axisLine={false}
+              tickLine={false}
+              tick={{ fill: '#64748B', fontSize: 12 }}
+              dy={6}
+            />
+            <YAxis
+              axisLine={false}
+              tickLine={false}
+              tick={{ fill: '#64748B', fontSize: 12 }}
+              allowDecimals={false}
+            />
             <Tooltip
+              cursor={{ fill: 'rgba(3, 44, 76, 0.04)', radius: 8 }}
               contentStyle={{
-                backgroundColor: 'hsl(var(--card))',
-                border: '1px solid hsl(var(--border))',
-                borderRadius: 'var(--radius)'
+                backgroundColor: '#FFFFFF',
+                border: '1px solid #E2E8F0',
+                borderRadius: '12px',
+                boxShadow: '0 8px 24px rgba(3, 44, 76, 0.08)',
+                fontSize: '12.5px'
               }}
             />
-            <Legend verticalAlign="top" align="left" wrapperStyle={{ paddingBottom: '20px' }} />
+            <Legend wrapperStyle={{ display: 'none' }} />
             <Bar
               dataKey="shipment"
               name="Shipments"
-              barSize={16}
+              barSize={14}
               fill="#032C4C"
-              className="hover:bg-red-600"
-              radius={[8, 8, 0, 0]}
+              radius={[6, 6, 0, 0]}
             />
             <Bar
               dataKey="delivery"
               name="Deliveries"
-              barSize={16}
+              barSize={14}
               fill="oklch(0.73 0.13 70)"
-              radius={[8, 8, 0, 0]}
+              radius={[6, 6, 0, 0]}
             />
           </BarChart>
         </ResponsiveContainer>

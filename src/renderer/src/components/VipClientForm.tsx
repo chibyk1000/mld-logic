@@ -5,7 +5,7 @@ import { Textarea } from '@renderer/components/ui/textarea'
 import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as Yup from 'yup'
-import { VendorCreateInput } from 'generated/prisma/models'
+import { VendorCreateInput } from '@renderer/types/models'
 
 interface VIPClientFormProps {
   onClose: () => void

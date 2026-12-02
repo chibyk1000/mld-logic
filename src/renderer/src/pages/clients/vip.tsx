@@ -1,9 +1,29 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  DollarSign,
+  Eye,
+  Package,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  TrendingUp
+} from 'lucide-react'
+import { toast } from 'react-toastify'
+
 import { Button } from '@renderer/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@renderer/components/ui/card'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle
+} from '@renderer/components/ui/card'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger
@@ -17,25 +37,22 @@ import {
   TableRow
 } from '@renderer/components/ui/table'
 import { Badge } from '@renderer/components/ui/badge'
-import { Plus, Package, DollarSign, TrendingUp, Pencil, Trash2,  Eye } from 'lucide-react'
-
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@renderer/components/ui/select'
+import { Input } from '@renderer/components/ui/input'
 import { VIPClientForm } from '@renderer/components/VipClientForm'
 import { VIPClientEditForm } from '@renderer/components/VipEditForm'
 import { OrderForm } from '@renderer/components/OrderForm'
 import { MetricCard } from '@renderer/components/MetricCard'
 import { ClientPerformanceAnalytics } from '@renderer/components/ClientPerformanceAnalytics'
-import { VendorGetPayload } from 'generated/prisma/models'
+import { VendorWithRelations } from '@renderer/types/models'
 
-import { toast } from 'react-toastify'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@renderer/components/ui/select'
-import { Input } from '@renderer/components/ui/input'
-
-import { useNavigate } from 'react-router-dom'
-
-
-export type Vendor = VendorGetPayload<{
-  include: { deliveryOrders: true; products: true; inventory: true; warehouses: true }
-}>
+export type Vendor = VendorWithRelations
 
 export default function VIPClients() {
   const [clients, setClients] = useState<Vendor[]>([])
@@ -45,7 +62,7 @@ export default function VIPClients() {
   const [stockFilter, setStockFilter] = useState<'all' | 'with-stock' | 'no-stock'>('all')
   const [ordersFilter, setOrdersFilter] = useState<'all' | 'with-orders'>('all')
   const [currentPage, setCurrentPage] = useState(1)
-  const pageSize = 10 // Number of rows per page
+  const pageSize = 10
 
   const [isClientDialogOpen, setIsClientDialogOpen] = useState(false)
   const [isOrderDialogOpen, setIsOrderDialogOpen] = useState(false)
@@ -54,59 +71,45 @@ export default function VIPClients() {
 
   const [selectedClient, setSelectedClient] = useState<Vendor | null>(null)
   const [stats, setStats] = useState<{
-    weekly: {
-      period: string
-      requested: number
-      delivered: number
-      failed: number
-    }[]
-    monthly: {
-      period: string
-      requested: number
-      delivered: number
-      failed: number
-    }[]
-  }>({ monthly: [], weekly: [] })
+    weekly: { period: string; requested: number; delivered: number; failed: number }[]
+    monthly: { period: string; requested: number; delivered: number; failed: number }[]
+  }>({ weekly: [], monthly: [] })
 
   const loadStats = async () => {
     try {
       const list = await window.api.getVendorStats()
-      console.log(list)
-      setStats(list.data)
+      setStats(list.data || { weekly: [], monthly: [] })
     } catch (err) {
       console.error(err)
-      toast.error('Failed to load products')
+      toast.error('Failed to load vendor stats.')
     }
   }
 
-  /**
-   * Load Vendors
-   */
   const loadClients = async () => {
     try {
       const list = await window.api.listVendors()
-      setClients(list.data)
+      setClients(list.data || [])
     } catch (err) {
       console.error(err)
-      toast.error('Failed to load clients.')
+      toast.error('Failed to load VIP clients.')
     }
   }
+
   const loadWarehouses = async () => {
     try {
       const list = await window.api.listWarehouses()
-      setWarehouses(list.data)
+      setWarehouses(list.data || [])
     } catch (err) {
       console.error(err)
-      toast.error('Failed to load warehouse.')
     }
   }
+
   const loadProducts = async () => {
     try {
       const list = await window.api.listProducts()
-      setProducts(list.data)
+      setProducts(list.data || [])
     } catch (err) {
       console.error(err)
-      toast.error('Failed to load products')
     }
   }
 
@@ -117,13 +120,14 @@ export default function VIPClients() {
     loadProducts()
   }, [])
 
-  /**
-   * Add Client
-   */
   const handleAddClient = async (data: any) => {
     try {
-      await window.api.createVendor(data)
-      toast.success('Client added ✔️')
+      const res = await window.api.createVendor(data)
+      if (res?.error) {
+        toast.error(res.error)
+        return
+      }
+      toast.success('VIP client added')
       setIsClientDialogOpen(false)
       await loadClients()
     } catch {
@@ -135,15 +139,13 @@ export default function VIPClients() {
     setCurrentPage(1)
   }, [searchQuery, stockFilter, ordersFilter])
 
-  /**
-   * Edit Client
-   */
   const handleEditClient = async (data: any) => {
     if (!selectedClient) return
     try {
-      const { products, warehouses, inventory, ...rest } = data
+      const { products: _p, warehouses: _w, inventory: _i, orders: _o, deliveryOrders: _d, ...rest } =
+        data
       await window.api.updateVendor(selectedClient.id, rest)
-      toast.success('Client updated ✔️')
+      toast.success('Client updated')
       setIsEditDialogOpen(false)
       setSelectedClient(null)
       await loadClients()
@@ -152,12 +154,9 @@ export default function VIPClients() {
     }
   }
 
-  /**
-   * Delete client
-   */
   const handleDeleteClient = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this VIP client?')) return
     try {
-      console.log(id)
       await window.api.deleteVendor(id)
       toast.warn('Client removed')
       await loadClients()
@@ -166,9 +165,6 @@ export default function VIPClients() {
     }
   }
 
-  /**
-   * Open Edit
-   */
   const openEditDialog = (client: Vendor) => {
     setSelectedClient(client)
     setIsEditDialogOpen(true)
@@ -176,7 +172,6 @@ export default function VIPClients() {
 
   const filteredClients = clients.filter((client) => {
     const query = searchQuery.toLowerCase()
-
     const matchesSearch =
       client.companyName?.toLowerCase().includes(query) ||
       client.contactName?.toLowerCase().includes(query) ||
@@ -190,36 +185,63 @@ export default function VIPClients() {
           ? (client.products?.length ?? 0) > 0
           : (client.products?.length ?? 0) === 0
 
-    const matchesOrders = ordersFilter === 'all' ? true : (client.deliveryOrders?.length ?? 0) > 0
+    const orderCount = client.orders?.length ?? client.deliveryOrders?.length ?? 0
+    const matchesOrders = ordersFilter === 'all' ? true : orderCount > 0
 
     return matchesSearch && matchesStock && matchesOrders
   })
-const paginatedClients = filteredClients.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  const totalPages = Math.max(1, Math.ceil(filteredClients.length / pageSize))
+  const paginatedClients = filteredClients.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  )
 
   return (
     <div className="space-y-6">
       {/* HEADER */}
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-3xl font-bold">VIP Clients (Vendors)</h2>
-          <p className="text-muted-foreground mt-1">Manage vendor accounts, sales orders & stock</p>
+          <h2 className="text-2xl font-bold tracking-tight text-primary">VIP Clients (Vendors)</h2>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Manage e-commerce vendor partners, product catalogs, and fulfillment orders
+          </p>
         </div>
 
-        <div className="flex gap-2">
-          {/* NEW ORDER */}
+        <div className="flex flex-wrap gap-2.5">
+          <Dialog open={isClientDialogOpen} onOpenChange={setIsClientDialogOpen}>
+            <DialogTrigger asChild>
+              <Button
+                variant="outline"
+                className="border-accent/50 bg-accent/10 text-[#032C4C] hover:bg-accent/20 font-medium"
+              >
+                <Plus className="size-4" />
+                Add Client
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="rounded-2xl">
+              <DialogHeader>
+                <DialogTitle className="text-primary">Add VIP Client</DialogTitle>
+                <DialogDescription>Register a new vendor partner account.</DialogDescription>
+              </DialogHeader>
+              <VIPClientForm
+                onClose={() => setIsClientDialogOpen(false)}
+                onSubmit={handleAddClient}
+              />
+            </DialogContent>
+          </Dialog>
 
           <Dialog open={isOrderDialogOpen} onOpenChange={setIsOrderDialogOpen}>
             <DialogTrigger asChild>
               <Button>
-                <Package className="mr-2 h-4 w-4" />
+                <Package className="size-4" />
                 New Order
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="max-w-2xl rounded-2xl">
               <DialogHeader>
-                <DialogTitle>Create VIP Order</DialogTitle>
+                <DialogTitle className="text-primary">Create VIP Order</DialogTitle>
               </DialogHeader>
-
               <OrderForm
                 onClose={() => setIsOrderDialogOpen(false)}
                 clients={clients}
@@ -246,15 +268,11 @@ const paginatedClients = filteredClients.slice((currentPage - 1) * pageSize, cur
                     } as any
 
                     const res = await window.api.createDeliveryOrder(payload)
-
-                    console.log(res)
-
                     if (res.error) {
                       toast.error(res.error)
                       return
                     }
-
-                    toast.success('Order created ✔️')
+                    toast.success('Order created')
                     setIsOrderDialogOpen(false)
                     await loadClients()
                   } catch {
@@ -266,59 +284,38 @@ const paginatedClients = filteredClients.slice((currentPage - 1) * pageSize, cur
             </DialogContent>
           </Dialog>
 
-          {/* ADD CLIENT */}
-          <Dialog open={isClientDialogOpen} onOpenChange={setIsClientDialogOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline">
-                <Plus className="mr-2 h-4 w-4" />
-                Add Client
-              </Button>
-            </DialogTrigger>
-
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Add VIP Client</DialogTitle>
-              </DialogHeader>
-
-              <VIPClientForm
-                onClose={() => setIsClientDialogOpen(false)}
-                onSubmit={handleAddClient}
-              />
-            </DialogContent>
-          </Dialog>
-
-          {/* Vendor Summary Drawer */}
-
-          {/* Edit CLIENT */}
           <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-            <DialogContent>
+            <DialogContent className="rounded-2xl">
               <DialogHeader>
-                <DialogTitle>Add VIP Client</DialogTitle>
+                <DialogTitle className="text-primary">Edit VIP Client</DialogTitle>
               </DialogHeader>
-
-              <VIPClientEditForm
-                defaultValues={selectedClient}
-                onClose={() => setIsClientDialogOpen(false)}
-                onSubmit={handleEditClient}
-              />
+              {selectedClient && (
+                <VIPClientEditForm
+                  defaultValues={selectedClient}
+                  onClose={() => setIsEditDialogOpen(false)}
+                  onSubmit={handleEditClient}
+                />
+              )}
             </DialogContent>
           </Dialog>
         </div>
       </div>
 
       {/* KPI */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <MetricCard title="Total VIP Clients" value={clients?.length} icon={Package} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <MetricCard title="Total VIP Clients" value={clients.length} icon={Package} />
         <MetricCard
           title="Total Orders"
-          // @ts-ignore
-          value={clients.reduce((a, c) => a + c.orders?.length, 0)}
+          value={clients.reduce(
+            (a, c) => a + (c.orders?.length ?? c.deliveryOrders?.length ?? 0),
+            0
+          )}
           icon={TrendingUp}
           variant="success"
         />
         <MetricCard
-          title="Stock Items"
-          value={clients.reduce((a, c) => a + c.products?.length, 0)}
+          title="Catalog Products"
+          value={clients.reduce((a, c) => a + (c.products?.length ?? 0), 0)}
           icon={DollarSign}
           variant="warning"
         />
@@ -328,35 +325,36 @@ const paginatedClients = filteredClients.slice((currentPage - 1) * pageSize, cur
 
       {/* TABLE */}
       <Card>
-        <CardHeader>
-          <CardTitle>Client List</CardTitle>
-        </CardHeader>
+        <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <CardTitle className="text-base">Vendor Directory</CardTitle>
+            <CardDescription>{filteredClients.length} VIP accounts</CardDescription>
+          </div>
 
-        <CardContent>
-          <div className="flex flex-col md:flex-row gap-4 mb-4">
-            {/* Search */}
-            <Input
-              placeholder="Search company, contact, phone or email..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="md:max-w-sm"
-            />
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+              <Input
+                placeholder="Search company, contact, phone..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 sm:w-64 bg-slate-50/70"
+              />
+            </div>
 
-            {/* Stock Filter */}
             <Select value={stockFilter} onValueChange={(v) => setStockFilter(v as any)}>
-              <SelectTrigger className="md:w-[180px]">
+              <SelectTrigger className="sm:w-36 bg-slate-50/70">
                 <SelectValue placeholder="Stock" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Stock</SelectItem>
-                <SelectItem value="with-stock">With Stock</SelectItem>
-                <SelectItem value="no-stock">No Stock</SelectItem>
+                <SelectItem value="with-stock">With Products</SelectItem>
+                <SelectItem value="no-stock">No Products</SelectItem>
               </SelectContent>
             </Select>
 
-            {/* Orders Filter */}
             <Select value={ordersFilter} onValueChange={(v) => setOrdersFilter(v as any)}>
-              <SelectTrigger className="md:w-[180px]">
+              <SelectTrigger className="sm:w-36 bg-slate-50/70">
                 <SelectValue placeholder="Orders" />
               </SelectTrigger>
               <SelectContent>
@@ -365,7 +363,9 @@ const paginatedClients = filteredClients.slice((currentPage - 1) * pageSize, cur
               </SelectContent>
             </Select>
           </div>
+        </CardHeader>
 
+        <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
@@ -374,93 +374,99 @@ const paginatedClients = filteredClients.slice((currentPage - 1) * pageSize, cur
                 <TableHead>Phone</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead className="text-center">Orders</TableHead>
-                <TableHead className="text-center">Stock</TableHead>
+                <TableHead className="text-center">Products</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
-
             <TableBody>
-              {paginatedClients.length === 0 && (
+              {paginatedClients.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-6 text-muted-foreground">
-                    No clients found
+                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                    No VIP clients found
                   </TableCell>
                 </TableRow>
+              ) : (
+                paginatedClients.map((client) => {
+                  const orderCount = client.orders?.length ?? client.deliveryOrders?.length ?? 0
+                  return (
+                    <TableRow key={client.id}>
+                      <TableCell className="font-semibold text-primary">
+                        {client.companyName}
+                      </TableCell>
+                      <TableCell>{client.contactName || '—'}</TableCell>
+                      <TableCell className="tabular-nums text-slate-600">
+                        {client.phone || '—'}
+                      </TableCell>
+                      <TableCell className="text-slate-600">{client.email || '—'}</TableCell>
+                      <TableCell className="text-center">
+                        <Badge variant="secondary" className="tabular-nums">
+                          {orderCount}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <Badge variant="default" className="tabular-nums">
+                          {client.products?.length ?? 0}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            onClick={() => navigate('/vendor/' + client.id)}
+                            title="View Vendor Summary"
+                          >
+                            <Eye className="size-4 text-primary" />
+                          </Button>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            onClick={() => openEditDialog(client)}
+                            title="Edit Client"
+                          >
+                            <Pencil className="size-4 text-slate-600" />
+                          </Button>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            onClick={() => handleDeleteClient(client.id)}
+                            title="Delete Client"
+                            className="hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="size-4 text-rose-500" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })
               )}
-
-              {paginatedClients.map((client) => (
-                <TableRow key={client.id}>
-                  <TableCell className="font-medium">{client.companyName}</TableCell>
-
-                  <TableCell>{client.contactName ?? '--'}</TableCell>
-                  <TableCell>{client.phone}</TableCell>
-                  <TableCell>{client.email}</TableCell>
-
-                  <TableCell className="text-center">
-                    <Badge variant="secondary">{client.deliveryOrders?.length ?? 0}</Badge>
-                  </TableCell>
-
-                  <TableCell className="text-center">
-                    <Badge>{client.products?.length ?? 0}</Badge>
-                  </TableCell>
-
-                  <TableCell className="text-right flex gap-2 justify-end">
-                    {/* View Vendor */}
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => {
-                        navigate('/vendor/' + client.id)
-                      }}
-                      title="View Vendor Summary"
-                    >
-                      <Eye className="h-4 w-4" />
-                    </Button>
-
-                    {/* Edit */}
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => openEditDialog(client)}
-                      title="Edit Client"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-
-                    {/* Delete */}
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => handleDeleteClient(client.id)}
-                      title="Delete Client"
-                    >
-                      <Trash2 className="h-4 w-4 text-red-500" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
             </TableBody>
           </Table>
-          <div className="flex justify-between items-center mt-2">
-            <Button
-              size="sm"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((prev) => prev - 1)}
-            >
-              Previous
-            </Button>
 
+          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-muted-foreground">
             <span>
-              Page {currentPage} of {Math.ceil(filteredClients.length / pageSize)}
+              Page <strong className="text-primary">{currentPage}</strong> of{' '}
+              <strong className="text-primary">{totalPages}</strong>
             </span>
-
-            <Button
-              size="sm"
-              disabled={currentPage === Math.ceil(filteredClients.length / pageSize)}
-              onClick={() => setCurrentPage((prev) => prev + 1)}
-            >
-              Next
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((prev) => prev - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage >= totalPages}
+                onClick={() => setCurrentPage((prev) => prev + 1)}
+              >
+                Next
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>

@@ -1,7 +1,18 @@
+import { useEffect, useState } from 'react'
+import { CheckCircle, Clock, DollarSign, Search } from 'lucide-react'
+import { toast } from 'react-toastify'
+import dayjs from 'dayjs'
+
 import { MetricCard } from '@renderer/components/MetricCard'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@renderer/components/ui/card'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle
+} from '@renderer/components/ui/card'
 import {
   Table,
   TableBody,
@@ -10,18 +21,21 @@ import {
   TableHeader,
   TableRow
 } from '@renderer/components/ui/table'
-import { CheckCircle, Clock, DollarSign, } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { toast } from 'react-toastify'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
-  DialogTitle,
-  DialogFooter
+  DialogTitle
 } from '@renderer/components/ui/dialog'
-import dayjs from 'dayjs'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@renderer/components/ui/select'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@renderer/components/ui/select'
 import { Input } from '@renderer/components/ui/input'
 
 export default function Remittance() {
@@ -36,7 +50,7 @@ export default function Remittance() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'PAID' | 'PENDING'>('all')
   const [balanceFilter, setBalanceFilter] = useState<'all' | 'due'>('all')
   const [currentPage, setCurrentPage] = useState(1)
-  const pageSize = 5 // Number of rows per page
+  const pageSize = 8
 
   const [newRemittance, setNewRemittance] = useState({
     clientId: '',
@@ -47,12 +61,12 @@ export default function Remittance() {
 
   const loadRemittance = async () => {
     try {
-      const list = await window.api.listRemittances()
-
-      const summary = await window.api.getRemittanceMetrics()
-      setSummary(summary)
-
-      setRemittance(list.data)
+      const [list, metrics] = await Promise.all([
+        window.api.listRemittances(),
+        window.api.getRemittanceMetrics()
+      ])
+      setSummary(metrics)
+      setRemittance(list.data || [])
     } catch (err) {
       console.error(err)
       toast.error('Failed to load remittances.')
@@ -61,10 +75,12 @@ export default function Remittance() {
 
   const loadClientsAndOrders = async () => {
     try {
-      const clientList = await window.api.listClients()
-      const orderList = await window.api.listDeliveryOrders()
-      setClients(clientList.data)
-      setOrders(orderList.data)
+      const [clientList, orderList] = await Promise.all([
+        window.api.listClients(),
+        window.api.listDeliveryOrders()
+      ])
+      setClients(clientList.data || [])
+      setOrders(orderList.data || [])
     } catch (err) {
       console.error(err)
     }
@@ -78,9 +94,14 @@ export default function Remittance() {
   const markAsPaid = async () => {
     if (!selectedRemittance) return
     try {
+      const dueAmount = Math.max(
+        0,
+        Number(selectedRemittance.totalCharged || 0) - Number(selectedRemittance.totalReceived || 0)
+      )
       await window.api.addRemittancePayment({
         remittanceId: selectedRemittance.id,
-        amount: parseFloat(selectedRemittance.totalCost),
+        vendorId: selectedRemittance.vendorId,
+        amount: dueAmount || parseFloat(selectedRemittance.totalCharged || '0'),
         method: 'CASH',
         reference: 'Manual',
         notes: 'Marked as paid via dashboard'
@@ -94,9 +115,10 @@ export default function Remittance() {
       toast.error('Failed to mark remittance as paid')
     }
   }
-useEffect(() => {
-  setCurrentPage(1)
-}, [searchQuery])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [searchQuery, statusFilter, balanceFilter])
 
   const createRemittance = async () => {
     if (!newRemittance.clientId || newRemittance.selectedOrders.length === 0) {
@@ -124,78 +146,72 @@ useEffect(() => {
       toast.error('Failed to create remittance')
     }
   }
+
   const filteredRemittances = remittances.filter((r) => {
     const query = searchQuery.toLowerCase()
-
     const name = (r.clientName || r.vendorName || '').toLowerCase()
-
     const matchesSearch = name.includes(query)
-
     const matchesStatus = statusFilter === 'all' ? true : r.status === statusFilter
-
     const matchesBalance = balanceFilter === 'all' ? true : Number(r.amountLeft) > 0
-
     return matchesSearch && matchesStatus && matchesBalance
   })
-const paginatedRemittaance = filteredRemittances.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  const totalPages = Math.max(1, Math.ceil(filteredRemittances.length / pageSize))
+  const paginatedRemittance = filteredRemittances.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  )
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-3xl font-bold text-foreground">Remittance Ledger</h2>
-          <p className="text-muted-foreground mt-1">Track vendor payments and remittances</p>
-        </div>
-        {/* <Button
-          onClick={() => {
-            setOpenCreateModal(true)
-            loadClientsAndOrders()
-          }}
-          icon={Plus}
-        >
-          New Remittance
-        </Button> */}
+      <div>
+        <h2 className="text-2xl font-bold tracking-tight text-primary">Remittance Ledger</h2>
+        <p className="text-sm text-muted-foreground mt-0.5">
+          Track vendor collections, service charges, and payout settlements
+        </p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-3">
         <MetricCard
           title="Total Pending"
-          value={summary?.totalPending}
+          value={`₦${Number(summary?.totalPending || 0).toLocaleString()}`}
           icon={Clock}
           variant="warning"
         />
         <MetricCard
           title="Completed This Month"
-          value={summary?.completedThisMonth}
+          value={`₦${Number(summary?.completedThisMonth || 0).toLocaleString()}`}
           icon={CheckCircle}
           variant="success"
         />
         <MetricCard
           title="Service Fees Earned"
-          value={summary?.serviceFees}
+          value={`₦${Number(summary?.serviceFees || 0).toLocaleString()}`}
           icon={DollarSign}
-          variant="destructive"
         />
       </div>
 
       {/* Remittance Table */}
       <Card>
-        <CardHeader>
-          <CardTitle>Remittances</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col md:flex-row gap-4 mb-4">
-            {/* Search */}
-            <Input
-              placeholder="Search client or vendor..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="md:max-w-sm"
-            />
+        <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <CardTitle className="text-base">Remittances</CardTitle>
+            <CardDescription>{filteredRemittances.length} ledger entries</CardDescription>
+          </div>
 
-            {/* Status Filter */}
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+              <Input
+                placeholder="Search client or vendor..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 sm:w-60 bg-slate-50/70"
+              />
+            </div>
+
             <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as any)}>
-              <SelectTrigger className="md:w-[180px]">
+              <SelectTrigger className="sm:w-36 bg-slate-50/70">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -205,9 +221,8 @@ const paginatedRemittaance = filteredRemittances.slice((currentPage - 1) * pageS
               </SelectContent>
             </Select>
 
-            {/* Balance Filter */}
             <Select value={balanceFilter} onValueChange={(v) => setBalanceFilter(v as any)}>
-              <SelectTrigger className="md:w-[220px]">
+              <SelectTrigger className="sm:w-44 bg-slate-50/70">
                 <SelectValue placeholder="Balance" />
               </SelectTrigger>
               <SelectContent>
@@ -216,7 +231,9 @@ const paginatedRemittaance = filteredRemittances.slice((currentPage - 1) * pageS
               </SelectContent>
             </Select>
           </div>
+        </CardHeader>
 
+        <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
@@ -224,50 +241,48 @@ const paginatedRemittaance = filteredRemittances.slice((currentPage - 1) * pageS
                 <TableHead className="text-center">Orders</TableHead>
                 <TableHead className="text-right">Payment Received</TableHead>
                 <TableHead className="text-right">Service Cost</TableHead>
-                {/* <TableHead className="text-right">Total Cost</TableHead> */}
                 <TableHead className="text-right">Remittance Due</TableHead>
-
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {paginatedRemittaance.length === 0 && (
+              {paginatedRemittance.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-6 text-muted-foreground">
+                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
                     No remittances found
                   </TableCell>
                 </TableRow>
-              )}
-
-              {paginatedRemittaance.map((remittance) => {
-                return (
+              ) : (
+                paginatedRemittance.map((remittance) => (
                   <TableRow key={remittance.id}>
-                    <TableCell className="font-medium">
-                      {remittance.clientName || remittance.vendorName}
+                    <TableCell className="font-semibold text-primary">
+                      {remittance.clientName || remittance.vendorName || 'Unassigned'}
                     </TableCell>
-                    <TableCell className="text-center">{remittance.orderCount}</TableCell>
-                    <TableCell className="text-right">
-                      ₦{Number(remittance.totalReceived).toLocaleString()}
+                    <TableCell className="text-center">
+                      <Badge variant="outline" className="tabular-nums">
+                        {remittance.orderCount}
+                      </Badge>
                     </TableCell>
-                    <TableCell className="text-right">
-                      ₦{Number(remittance.totalCharged).toLocaleString()}
+                    <TableCell className="text-right tabular-nums text-slate-700">
+                      ₦{Number(remittance.totalReceived || 0).toLocaleString()}
                     </TableCell>
-                    {/* <TableCell className="text-right">₦{remittance.totalCost}</TableCell> */}
-                    <TableCell className="text-right font-semibold">
-                      ₦{Number(remittance.amountLeft).toLocaleString()}
+                    <TableCell className="text-right tabular-nums text-slate-700">
+                      ₦{Number(remittance.totalCharged || 0).toLocaleString()}
                     </TableCell>
-
+                    <TableCell className="text-right font-semibold text-primary tabular-nums">
+                      ₦{Number(remittance.amountLeft || 0).toLocaleString()}
+                    </TableCell>
                     <TableCell>
-                      {/* @ts-ignore */}
-                      <Badge variant={remittance.status === 'PAID' ? 'success' : 'secondary'}>
+                      <Badge variant={remittance.status === 'PAID' ? 'success' : 'warning'}>
                         {remittance.status}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      {remittance.status.toLowerCase() === 'pending' && (
+                      {remittance.status?.toLowerCase() === 'pending' ? (
                         <Button
                           size="sm"
+                          className="bg-accent text-[#032C4C] hover:bg-accent/90 font-semibold"
                           onClick={() => {
                             setSelectedRemittance(remittance)
                             setOpenModal(true)
@@ -275,67 +290,79 @@ const paginatedRemittaance = filteredRemittances.slice((currentPage - 1) * pageS
                         >
                           Mark Paid
                         </Button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Settled</span>
                       )}
                     </TableCell>
                   </TableRow>
-                )
-              })}
+                ))
+              )}
             </TableBody>
           </Table>
-          <div className="flex justify-between items-center mt-2">
-            <Button
-              size="sm"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((prev) => prev - 1)}
-            >
-              Previous
-            </Button>
 
+          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-muted-foreground">
             <span>
-              Page {currentPage} of {Math.ceil(filteredRemittances.length / pageSize)}
+              Page <strong className="text-primary">{currentPage}</strong> of{' '}
+              <strong className="text-primary">{totalPages}</strong>
             </span>
-
-            <Button
-              size="sm"
-              disabled={currentPage === Math.ceil(filteredRemittances.length / pageSize)}
-              onClick={() => setCurrentPage((prev) => prev + 1)}
-            >
-              Next
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((prev) => prev - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage >= totalPages}
+                onClick={() => setCurrentPage((prev) => prev + 1)}
+              >
+                Next
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>
 
       {/* Mark Paid Modal */}
       <Dialog open={openModal} onOpenChange={setOpenModal}>
-        <DialogContent>
+        <DialogContent className="max-w-md rounded-2xl">
           <DialogHeader>
-            <DialogTitle>Mark Remittance as Paid</DialogTitle>
+            <DialogTitle className="text-primary">Mark Remittance as Paid</DialogTitle>
+            <DialogDescription>Confirm settlement for this remittance batch.</DialogDescription>
           </DialogHeader>
-          <p className="my-4">
+          <p className="my-2 text-sm text-slate-600">
             Are you sure you want to mark the remittance for{' '}
-            <strong>{selectedRemittance?.clientName || selectedRemittance?.vendorName}</strong> as
-            paid? This will record a payment of {selectedRemittance?.remittanceDue}.
+            <strong className="text-primary">
+              {selectedRemittance?.clientName || selectedRemittance?.vendorName}
+            </strong>{' '}
+            as paid? This will record a payment of{' '}
+            <strong className="text-primary tabular-nums">
+              ₦{Number(selectedRemittance?.amountLeft || 0).toLocaleString()}
+            </strong>
+            .
           </p>
-          <DialogFooter className="flex justify-end space-x-2">
+          <DialogFooter>
             <Button variant="outline" onClick={() => setOpenModal(false)}>
               Cancel
             </Button>
-            <Button onClick={markAsPaid}>Confirm</Button>
+            <Button onClick={markAsPaid}>Confirm Settlement</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Create Remittance Modal */}
       <Dialog open={openCreateModal} onOpenChange={setOpenCreateModal}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md rounded-2xl">
           <DialogHeader>
-            <DialogTitle>Create New Remittance</DialogTitle>
+            <DialogTitle className="text-primary">Create New Remittance</DialogTitle>
           </DialogHeader>
 
           <div className="flex flex-col space-y-4">
-            {/* Select Client */}
-            <div className="flex flex-col space-y-1">
+            <div className="flex flex-col space-y-1.5">
               <label className="text-sm font-medium">Select Client</label>
               <Select
                 value={newRemittance.clientId}
@@ -354,9 +381,8 @@ const paginatedRemittaance = filteredRemittances.slice((currentPage - 1) * pageS
               </Select>
             </div>
 
-            {/* Period Start / End */}
             <div className="flex gap-2">
-              <div className="flex flex-col space-y-1 w-full">
+              <div className="flex flex-col space-y-1.5 w-full">
                 <label className="text-sm font-medium">Period Start</label>
                 <Input
                   type="date"
@@ -367,7 +393,7 @@ const paginatedRemittaance = filteredRemittances.slice((currentPage - 1) * pageS
                 />
               </div>
 
-              <div className="flex flex-col space-y-1 w-full">
+              <div className="flex flex-col space-y-1.5 w-full">
                 <label className="text-sm font-medium">Period End</label>
                 <Input
                   type="date"
@@ -379,14 +405,11 @@ const paginatedRemittaance = filteredRemittances.slice((currentPage - 1) * pageS
               </div>
             </div>
 
-            {/* Select Orders */}
-            <div className="flex flex-col space-y-1">
+            <div className="flex flex-col space-y-1.5">
               <label className="text-sm font-medium">Select Orders</label>
-
-              {/* ShadCN does NOT have <Select multiple> so use native or custom */}
               <select
                 multiple
-                className="w-full border rounded-md p-2 h-32 bg-background"
+                className="w-full rounded-xl border border-slate-200 p-2 h-32 bg-white text-sm"
                 value={newRemittance.selectedOrders.map((o) => o.orderId)}
                 onChange={(e) => {
                   const selectedOptions = Array.from(e.target.selectedOptions).map((o) => {
@@ -401,14 +424,14 @@ const paginatedRemittaance = filteredRemittances.slice((currentPage - 1) * pageS
               >
                 {orders.map((o) => (
                   <option key={o.id} value={o.id}>
-                    {o.id} - ${o.cost}
+                    {o.id.slice(0, 8)} — ₦{o.serviceCharge}
                   </option>
                 ))}
               </select>
             </div>
           </div>
 
-          <DialogFooter className="flex justify-end space-x-2 mt-4">
+          <DialogFooter className="mt-2">
             <Button variant="outline" onClick={() => setOpenCreateModal(false)}>
               Cancel
             </Button>

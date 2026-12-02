@@ -1,34 +1,38 @@
-# mld-logistics
+# MLD Logistics
 
-An Electron application with React and TypeScript
+Desktop application for logistics, warehouse, inventory, remittance, and accounting management built with **Tauri v2**, **React**, **TypeScript**, **Tailwind CSS**, **Drizzle ORM / Kit**, and **SQLite (`rusqlite`)**.
 
-## Recommended IDE Setup
+## Prerequisites
 
-- [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
+- [Node.js](https://nodejs.org/) (v20+)
+- [Rust toolchain](https://rustup.rs/) (`rustc` & `cargo`)
 
-## Project Setup
+## Database Schema & Migrations (Drizzle)
 
-### Install
+The SQLite schema is managed via Drizzle in `src/db/schema.ts` and `drizzle.config.ts`:
 
 ```bash
-$ npm install
+# Generate a new SQL migration in ./drizzle after editing src/db/schema.ts
+npm run db:generate
+
+#Generate a custom SQL migration (e.g. triggers or views)
+npx drizzle-kit generate --custom --name <migration_name>
+
+# Inspect the local database in Drizzle Studio
+npm run db:studio
 ```
 
-### Development
+During `cargo build` / `tauri dev` / `tauri build`, `src-tauri/build.rs` automatically embeds all migrations listed in `drizzle/meta/_journal.json`, and `src-tauri/src/db.rs` applies any pending migrations on startup while tracking state in `__drizzle_migrations`.
+
+## Development
 
 ```bash
-$ npm run dev
+npm install
+npm run tauri:dev
 ```
 
-### Build
+## Build
 
 ```bash
-# For windows
-$ npm run build:win
-
-# For macOS
-$ npm run build:mac
-
-# For Linux
-$ npm run build:linux
+npm run tauri:build
 ```

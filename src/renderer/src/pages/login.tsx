@@ -1,57 +1,29 @@
-import { useNavigate } from 'react-router-dom'
-import Logo from '../assets/logo.jpeg'
 import { useEffect, useState } from 'react'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from '@renderer/components/ui/dialog'
-import { Eye, EyeOff } from 'lucide-react' // 👈 Import icons
+import { useNavigate } from 'react-router-dom'
+import { Cloud, CloudOff, Eye, EyeOff, Lock, Mail } from 'lucide-react'
 import { toast } from 'react-toastify'
+
+import Logo from '../assets/logo-no-bg.png'
+import { useAuth } from '@renderer/context/auth-context'
+import { Button } from '@renderer/components/ui/button'
+import { Input } from '@renderer/components/ui/input'
+import { Label } from '@renderer/components/ui/label'
 
 const Login = () => {
   const navigate = useNavigate()
-  const [username, setUsername] = useState('')
+  const { session, isOnline, login } = useAuth()
+
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [users, setUsers] = useState<any[]>([])
-  const [showCreateModal, setShowCreateModal] = useState(false)
-  const [checkingUsers, setCheckingUsers] = useState(true)
-
-  // 🔑 Toggle for password visibility
   const [showPassword, setShowPassword] = useState(false)
 
   useEffect(() => {
-    const getUsers = async () => {
-      try {
-        const res = await window.api.getUsers()
-        const usersFromDb = res.data ?? []
-        setUsers(usersFromDb)
-
-        // 👉 No user exists → show create account modal
-        if (usersFromDb.length === 0) {
-          setShowCreateModal(true)
-        }
-      } catch (err) {
-        console.error(err)
-      } finally {
-        setCheckingUsers(false)
-      }
+    if (session.authenticated) {
+      navigate('/', { replace: true })
     }
-
-    getUsers()
-  }, [])
-
-  if (checkingUsers) {
-    return (
-      <div className="grid min-h-screen place-items-center">
-        <p>Checking account…</p>
-      </div>
-    )
-  }
+  }, [session.authenticated, navigate])
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -59,164 +31,121 @@ const Login = () => {
     setError(null)
 
     try {
-      const res = await window.api.loginUser(username, password)
-      console.log(res);
-      if (res.success) {
-        toast.success("Login successfull")
-        navigate('/dashboard')
+      const res = await login(email, password)
+      if (res?.success) {
+        if (res.mode === 'online') {
+          const pulled = res.sync?.pulled ?? 0
+          toast.success(
+            res.synced
+              ? `Signed in online · Synced ${pulled} cloud record${pulled === 1 ? '' : 's'}`
+              : 'Signed in online'
+          )
+        } else {
+          toast.info('Signed in offline — changes will sync when reconnected')
+        }
+        navigate('/', { replace: true })
         return
       }
-      
-      toast.error(res.error || "error trying to login")
 
+      const msg = res?.error || 'Incorrect email or password.'
+      setError(msg)
+      toast.error(msg)
     } catch (err) {
       console.error(err)
-      setError('Something went wrong.')
+      setError('Something went wrong. Please try again.')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="grid min-h-screen place-items-center">
-      {/* Create Admin Dialog */}
-      <Dialog
-        open={showCreateModal}
-        onOpenChange={(open) => {
-          if (users.length === 0) return
-          setShowCreateModal(open)
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Create Admin Account</DialogTitle>
-            <DialogDescription>
-              No user found. Create the first account to continue.
-            </DialogDescription>
-          </DialogHeader>
+    <div className="relative grid min-h-screen place-items-center overflow-hidden bg-gradient-to-br from-[#021E35] via-[#032C4C] to-[#08416E] p-4">
+      <div className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-accent/15 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 -right-24 h-80 w-80 rounded-full bg-accent/10 blur-3xl" />
 
-          <form
-            className="mt-4 space-y-4"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              setLoading(true)
-              setError(null)
+      <div className="relative w-full max-w-md rounded-2xl border border-white/15 bg-white p-8 shadow-[0_24px_64px_rgba(0,0,0,0.35)]">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/[0.06] p-2.5 ring-1 ring-primary/10">
+            <img src={Logo} alt="MLD Logistics" className="h-full w-full object-contain" />
+          </div>
+          <h2 className="mt-4 text-2xl font-bold tracking-tight text-primary">
+            Sign in to MLD Logistics
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Use your MLD Logistics admin account to access and sync your data
+          </p>
 
-              const res = await window.api.createUser(username, password)
+          <div className="mt-3">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${
+                isOnline
+                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
+                  : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/80'
+              }`}
+            >
+              {isOnline ? <Cloud className="size-3.5" /> : <CloudOff className="size-3.5" />}
+              {isOnline ? 'Online · Cloud Connected' : 'Offline Mode'}
+            </span>
+          </div>
+        </div>
 
-              if ('error' in res) {
-                setError(res.error)
-                setLoading(false)
-                return
-              }
-
-              setShowCreateModal(false)
-              navigate('/dashboard')
-            }}
-          >
-            <input
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="Username"
-              className="w-full rounded-md border px-3 py-2"
-              required
-            />
-
-            {/* Password input with toggle */}
+        <form className="space-y-4" onSubmit={onSubmit}>
+          <div className="space-y-1.5">
+            <Label htmlFor="email">Admin Email</Label>
             <div className="relative">
-              <input
-                type={showPassword ? 'text' : 'password'} // 👈 toggle type
+              <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+              <Input
+                type="email"
+                id="email"
+                name="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@mldlogistics.com"
+                className="pl-9"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="password">Password</Label>
+            <div className="relative">
+              <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
+              <Input
+                type={showPassword ? 'text' : 'password'}
+                id="password"
+                name="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                className="w-full rounded-md border px-3 py-2"
+                placeholder="Enter your password"
+                className="pl-9 pr-10"
                 required
               />
               <button
                 type="button"
-                className="absolute right-2 top-5 -translate-y-1/2 text-gray-500"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary"
                 onClick={() => setShowPassword((prev) => !prev)}
               >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
-
-            {error && <p className="text-sm text-red-500">{error}</p>}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-md bg-primary py-2 text-white"
-            >
-              {loading ? 'Creating…' : 'Create Account'}
-            </button>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Login Form */}
-      <div className="flex flex-col justify-center w-full max-w-80 rounded-xl px-6 py-8 border bg-white text-slate-900 text-sm border-slate-200 dark:bg-slate-900 dark:text-white dark:border-slate-700">
-        <div className="flex justify-center mb-6">
-          <img src={Logo} alt="Logo" />
-        </div>
-
-        <h2 className="text-2xl font-semibold">Sign In</h2>
-        <p className="text-slate-600 dark:text-slate-300 mt-1">Login to your account</p>
-
-        <form className="mt-8" onSubmit={onSubmit}>
-          <label
-            htmlFor="username"
-            className="block mb-1 font-medium text-slate-700 dark:text-slate-300"
-          >
-            Username
-          </label>
-          <input
-            type="text"
-            id="username"
-            name="username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="@jd10"
-            className="w-full p-2 mb-3 bg-white border border-slate-300 text-slate-900 dark:bg-slate-900 dark:border-slate-700 dark:text-white rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
-            required
-          />
-
-          <label
-            htmlFor="password"
-            className="block mb-1 font-medium text-slate-700 dark:text-slate-300"
-          >
-            Password
-          </label>
-          <div className="relative">
-            <input
-              type={showPassword ? 'text' : 'password'} // 👈 toggle type
-              id="password"
-              name="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
-              className="w-full p-2 mb-2 bg-white border border-slate-300 text-slate-900 dark:bg-slate-900 dark:border-slate-700 dark:text-white rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
-              required
-            />
-            <button
-              type="button"
-              className="absolute right-2 top-5 -translate-y-1/2 text-gray-500"
-              onClick={() => setShowPassword((prev) => !prev)}
-            >
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
           </div>
 
-          {error && <p className="text-red-500 mb-2">{error}</p>}
+          {error && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {error}
+            </div>
+          )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full mt-10 px-4 py-2.5 font-medium text-white bg-primary border rounded-md hover:bg-primary/90 focus:outline-none focus:ring-2"
-          >
-            {loading ? 'Loading...' : 'Sign in'}
-          </button>
+          <Button type="submit" disabled={loading} className="mt-2 h-10 w-full font-semibold">
+            {loading ? 'Signing in & syncing…' : 'Sign In'}
+          </Button>
         </form>
+
+        <p className="mt-5 text-center text-[11px] text-muted-foreground">
+          Works online and offline — sign in online once to cache credentials and sync data across
+          devices.
+        </p>
       </div>
     </div>
   )

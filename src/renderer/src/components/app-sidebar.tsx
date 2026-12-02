@@ -1,143 +1,145 @@
 import * as React from 'react'
 import {
+  Activity,
   Calculator,
   Cog,
   DollarSign,
-  Group,
+  Inbox,
   LayoutDashboard,
+  Mail,
   Package,
   PackageOpen,
+  ShieldCheck,
   StoreIcon,
+  UserCheck,
   Users,
-  UserSquare
+  UserSquare,
+  type LucideIcon
 } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
+import { useAuth } from '@renderer/context/auth-context'
+import { hasPermission, ROLE_META, type Permission } from '@renderer/lib/rbac'
 
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarHeader,
-  SidebarRail
-} from '@renderer/components/ui/sidebar'
-;('use client')
-import Logo  from "../assets/logo-no-bg.png"
-import { ChevronRight, type LucideIcon } from 'lucide-react'
-
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger
-} from '@renderer/components/ui/collapsible'
-import {
   SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem
+  SidebarRail
 } from '@renderer/components/ui/sidebar'
-import { Link, NavLink, useLocation } from 'react-router-dom'
 import { cn } from '@renderer/lib/utils'
+import Logo from '../assets/logo-no-bg.png'
 
-export function NavMain({
-  items
-}: {
-  items: {
-    title: string
-    url: string
-    icon?: LucideIcon
-    isActive?: boolean
-    items?: { title: string; url: string }[]
-  }[]
-}) {
-  const pathname = useLocation()
+interface NavItem {
+  title: string
+  url: string
+  icon: LucideIcon
+  matchPrefix?: string
+  permission: Permission
+}
+
+interface NavGroup {
+  label: string
+  items: NavItem[]
+}
+
+const navGroups: NavGroup[] = [
+  {
+    label: 'Overview',
+    items: [
+      {
+        title: 'Dashboard',
+        url: '/',
+        icon: LayoutDashboard,
+        permission: 'dashboard:view'
+      }
+    ]
+  },
+  {
+    label: 'Website',
+    items: [
+      { title: 'Shipments', url: '/shipments', icon: Package, permission: 'operations:view' },
+      { title: 'Inquiries', url: '/inquiries', icon: Inbox, permission: 'operations:view' },
+      { title: 'Subscribers', url: '/subscribers', icon: Mail, permission: 'subscribers:view' }
+    ]
+  },
+  {
+    label: 'Operations',
+    items: [
+      { title: 'Warehouses', url: '/warehouses', icon: StoreIcon, permission: 'operations:view' },
+      { title: 'Agents', url: '/agents', icon: UserCheck, permission: 'operations:view' },
+      { title: 'Inventory', url: '/inventory', icon: Package, permission: 'operations:view' },
+      { title: 'Orders', url: '/orders', icon: PackageOpen, permission: 'operations:view' },
+      {
+        title: 'VIP Clients',
+        url: '/vip-clients',
+        icon: Users,
+        matchPrefix: '/vendor/',
+        permission: 'operations:view'
+      },
+      {
+        title: 'Regular Clients',
+        url: '/regular-clients',
+        icon: UserSquare,
+        permission: 'operations:view'
+      }
+    ]
+  },
+  {
+    label: 'Finance & System',
+    items: [
+      { title: 'Remittance', url: '/remittance', icon: DollarSign, permission: 'finance:view' },
+      { title: 'Accounting', url: '/accounting', icon: Calculator, permission: 'finance:view' },
+      { title: 'Users', url: '/users', icon: ShieldCheck, permission: 'users:view' },
+      { title: 'Activity Logs', url: '/activity', icon: Activity, permission: 'activity:view' },
+      { title: 'Settings', url: '/settings', icon: Cog, permission: 'settings:view' }
+    ]
+  }
+]
+
+function NavSection({ group }: { group: NavGroup }) {
+  const { pathname } = useLocation()
 
   return (
-    <SidebarGroup>
-      <SidebarMenu>
-        {items.map((item) => {
-          const isActive = '#' + pathname.pathname === item.url
+    <SidebarGroup className="py-1.5">
+      <SidebarGroupLabel className="px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/40">
+        {group.label}
+      </SidebarGroupLabel>
+      <SidebarMenu className="gap-1">
+        {group.items.map((item) => {
+          const isActive =
+            item.url === '/'
+              ? pathname === '/'
+              : pathname === item.url ||
+                pathname.startsWith(item.url + '/') ||
+                (item.matchPrefix ? pathname.startsWith(item.matchPrefix) : false)
 
-          const activeStyle = 'bg-accent text-white text-primary font-semibold rounded-xl '
-
-          const baseItem =
-            'text-white hover:bg-white/10 rounded-xl transition-colors h-12 text-[15px]'
-
-          // ------------------------------------
-          // COLLAPSIBLE ITEM
-          // ------------------------------------
-          if (item.items) {
-            console.log(pathname.pathname, item.url)
-            return (
-              <Collapsible
-                key={item.title}
-                asChild
-                defaultOpen={item.isActive}
-                className="group/collapsible"
-              >
-                <SidebarMenuItem>
-                  <CollapsibleTrigger asChild>
-                    <SidebarMenuButton
-                      tooltip={item.title}
-                      className={cn(
-                        baseItem,
-                        'flex items-center gap-3 px-4 hover:bg-accent hover:text-white rou',
-                        isActive && activeStyle
-                      )}
-                    >
-                      {item.icon && <item.icon size={20} />}
-                      <span>{item.title}</span>
-
-                      <ChevronRight
-                        size={18}
-                        className="ml-auto transition-transform duration-200 
-                        group-data-[state=open]/collapsible:rotate-90"
-                      />
-                    </SidebarMenuButton>
-                  </CollapsibleTrigger>
-
-                  {/* SUBMENU */}
-                  <CollapsibleContent>
-                    <SidebarMenuSub className="pl-6 mt-1 space-y-1">
-                      {item.items?.map((sub) => (
-                        <SidebarMenuSubItem key={sub.title}>
-                          <SidebarMenuSubButton asChild>
-                            <NavLink
-                              to={sub.url}
-                              className={cn(
-                                'text-white/80 hover:text-white block py-2 pl-3',
-                                isActive && activeStyle
-                              )}
-                            >
-                              {sub.title}
-                            </NavLink>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
-                      ))}
-                    </SidebarMenuSub>
-                  </CollapsibleContent>
-                </SidebarMenuItem>
-              </Collapsible>
-            )
-          }
-
-          // ------------------------------------
-          // SIMPLE ITEM
-          // ------------------------------------
           return (
             <SidebarMenuItem key={item.title}>
               <SidebarMenuButton
                 asChild
+                isActive={isActive}
+                tooltip={item.title}
                 className={cn(
-                  baseItem,
-                  'flex items-center gap-3 px-4 hover:bg-accent hover:text-white',
-                  item.isActive && activeStyle
+                  'h-10 rounded-xl px-3 text-[13.5px] font-medium transition-all duration-150',
+                  isActive
+                    ? 'bg-accent text-[#032C4C] font-semibold shadow-sm hover:bg-accent/95 hover:text-[#032C4C]'
+                    : 'text-white/75 hover:bg-white/[0.08] hover:text-white'
                 )}
               >
-                <Link to={item.url}>
-                  {item.icon && <item.icon size={20} />}
-                  <span>{item.title}</span>
+                <Link to={item.url} className="flex items-center gap-3">
+                  <item.icon
+                    className={cn(
+                      'size-[18px] shrink-0 transition-colors',
+                      isActive ? 'text-[#032C4C]' : 'text-white/65'
+                    )}
+                  />
+                  <span className="truncate">{item.title}</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -148,54 +150,77 @@ export function NavMain({
   )
 }
 
-// This is sample data.
-const data = {
-  navMain: [
-    {
-      title: 'Dashboard',
-      url: '/',
-      icon: LayoutDashboard
-    },
-    {
-      title: 'Warehouse',
-      url: '/warehouses',
-      icon: StoreIcon
-    },
-    {
-      title: 'Agents',
-      url: '/agents',
-      icon: Group
-    },
-    { title: 'Inventory', url: '/inventory', icon: Package },
-    { title: 'Orders', url: '/orders', icon: PackageOpen },
-    { title: 'Remittance', url: '/remittance', icon: DollarSign },
-    { title: 'VIP Clients', url: '/vip-clients', icon: Users },
-    { title: 'Regular Clients', url: '/regular-clients', icon: UserSquare },
-    { title: 'Accounting', url: '/accounting', icon: Calculator },
-    { title: 'Settings', url: '/settings', icon: Cog }
-  ]
-}
-
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+  const { session, role, isOnline } = useAuth()
+  const roleMeta = ROLE_META[role]
+  const visibleGroups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => hasPermission(role, item.permission))
+    }))
+    .filter((group) => group.items.length > 0)
+
   return (
-    <Sidebar collapsible="icon" {...props}>
-      <SidebarHeader className="flex items-center justify-center py-4">
-        {/* Logo that adapts on collapse */}
-        <img
-          src={Logo}
-          alt="logo"
-          className="transition-all object-contain rounded-xl 
-                      bg-white 
-                      h-20 w-auto
-                      sidebar-logo"
-        />
+    <Sidebar
+      collapsible="icon"
+      className="border-r border-white/[0.08]"
+      {...props}
+    >
+      <SidebarHeader className="border-b border-white/[0.08] px-3 py-4">
+        <Link to="/" className="flex items-center gap-3 px-1">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-white/20 sidebar-logo transition-all">
+            <img
+              src={Logo}
+              alt="MLD Logistics"
+              className="h-full w-full object-contain"
+            />
+          </div>
+          <div className="sidebar-brand-text flex flex-col overflow-hidden">
+            <span className="truncate text-sm font-bold tracking-tight text-white">
+              MLD Logistics
+            </span>
+            <span className="truncate text-[11px] font-medium text-accent/90">
+              Operations Suite
+            </span>
+          </div>
+        </Link>
       </SidebarHeader>
 
-      <SidebarContent>
-        <NavMain items={data.navMain} />
+      <SidebarContent className="px-1.5 py-2">
+        {visibleGroups.map((group) => (
+          <NavSection key={group.label} group={group} />
+        ))}
       </SidebarContent>
 
-      <SidebarFooter />
+      <SidebarFooter className="border-t border-white/[0.08] p-3">
+        <div className="sidebar-brand-text space-y-1.5 rounded-xl bg-white/[0.06] px-3 py-2.5 text-[11px] text-white/75">
+          {session.user && (
+            <div className="flex items-center justify-between gap-2">
+              <div className="truncate font-semibold text-white">
+                {session.user.name || session.user.email}
+              </div>
+              <span
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${roleMeta.sidebarBadgeClass}`}
+              >
+                {roleMeta.label}
+              </span>
+            </div>
+          )}
+          <div className="flex items-center justify-between text-white/60">
+            <span className="flex items-center gap-1.5">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  isOnline
+                    ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.7)]'
+                    : 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.7)]'
+                }`}
+              />
+              {isOnline ? 'Online · Cloud' : 'Offline Mode'}
+            </span>
+            <span className="font-mono text-white/45">v1.0.0</span>
+          </div>
+        </div>
+      </SidebarFooter>
 
       <SidebarRail />
     </Sidebar>

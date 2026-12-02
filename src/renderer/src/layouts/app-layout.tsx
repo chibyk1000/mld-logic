@@ -123,7 +123,7 @@ export default function AppLayout() {
                 <CloudOff className="size-3.5" />
               )}
               <span className="hidden sm:inline">
-                {syncing ? 'Syncing…' : isOnline ? 'Cloud Sync' : 'Offline'}
+                {syncing ? 'Syncing…' : isOnline ? 'Auto-Sync' : 'Offline'}
               </span>
             </Button>
 

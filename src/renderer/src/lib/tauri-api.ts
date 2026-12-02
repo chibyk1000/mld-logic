@@ -11,6 +11,33 @@ const availableListeners = new Set<Listener<UpdateInfo>>()
 const progressListeners = new Set<Listener<number>>()
 const downloadedListeners = new Set<Listener<void>>()
 const errorListeners = new Set<Listener<string>>()
+const mutationListeners = new Set<Listener<void>>()
+
+export function subscribeLocalMutations(callback: Listener<void>) {
+  mutationListeners.add(callback)
+  return () => {
+    mutationListeners.delete(callback)
+  }
+}
+
+function emitLocalMutation() {
+  mutationListeners.forEach((cb) => {
+    try {
+      cb()
+    } catch {
+      // ignore listener errors
+    }
+  })
+}
+
+function withAutoSync<T>(promise: Promise<T>): Promise<T> {
+  return promise.then((res: any) => {
+    if (res?.success !== false && !res?.error) {
+      emitLocalMutation()
+    }
+    return res
+  })
+}
 
 export const tauriApi = {
   // -----------------------------
@@ -78,12 +105,14 @@ export const tauriApi = {
     entityId?: string | null
     details?: string | null
   }) =>
-    invoke<any>('activity_record', {
-      action: data.action,
-      entityType: data.entityType,
-      entityId: data.entityId ?? null,
-      details: data.details ?? null
-    }),
+    withAutoSync(
+      invoke<any>('activity_record', {
+        action: data.action,
+        entityType: data.entityType,
+        entityId: data.entityId ?? null,
+        details: data.details ?? null
+      })
+    ),
 
   // -----------------------------
   // WAREHOUSE
@@ -96,13 +125,13 @@ export const tauriApi = {
     location: string
     capacity: string | number
     description?: string
-  }) => invoke<any>('warehouses_create', { data }),
+  }) => withAutoSync(invoke<any>('warehouses_create', { data })),
   updateWarehouse: (id: string, data: any) =>
-    invoke<any>('warehouses_update', { id, data }),
-  deleteWarehouse: (id: string) => invoke<any>('warehouses_delete', { id }),
+    withAutoSync(invoke<any>('warehouses_update', { id, data })),
+  deleteWarehouse: (id: string) => withAutoSync(invoke<any>('warehouses_delete', { id })),
   getWarehouse: (id: string) => invoke<any>('warehouses_get', { id }),
   transferStock: (payload: any) =>
-    invoke<any>('warehouse_transfer_stock', { payload }),
+    withAutoSync(invoke<any>('warehouse_transfer_stock', { payload })),
 
   // -----------------------------
   // AGENTS
@@ -114,10 +143,10 @@ export const tauriApi = {
     phone: string
     warehouseId: string
     status?: string
-  }) => invoke<any>('agents_create', { data }),
+  }) => withAutoSync(invoke<any>('agents_create', { data })),
   updateAgent: (id: string, data: any) =>
-    invoke<any>('agents_update', { id, data }),
-  deleteAgent: (id: string) => invoke<any>('agents_delete', { id }),
+    withAutoSync(invoke<any>('agents_update', { id, data })),
+  deleteAgent: (id: string) => withAutoSync(invoke<any>('agents_delete', { id })),
   getAgent: (id: string) => invoke<any>('agents_get', { id }),
 
   // -----------------------------
@@ -130,10 +159,10 @@ export const tauriApi = {
     phone: string
     email?: string
     address?: string
-  }) => invoke<any>('clients_create', { data }),
+  }) => withAutoSync(invoke<any>('clients_create', { data })),
   updateClient: (id: string, data: any) =>
-    invoke<any>('clients_update', { id, data }),
-  deleteClient: (id: string) => invoke<any>('clients_delete', { id }),
+    withAutoSync(invoke<any>('clients_update', { id, data })),
+  deleteClient: (id: string) => withAutoSync(invoke<any>('clients_delete', { id })),
   getClient: (id: string) => invoke<any>('clients_get', { id }),
 
   // -----------------------------
@@ -149,15 +178,15 @@ export const tauriApi = {
     phone?: string
     email?: string
     address?: string
-  }) => invoke<any>('vendors_create', { data }),
+  }) => withAutoSync(invoke<any>('vendors_create', { data })),
   updateVendor: (id: string, data: any) =>
-    invoke<any>('vendors_update', { id, data }),
-  deleteVendor: (id: string) => invoke<any>('vendors_delete', { id }),
+    withAutoSync(invoke<any>('vendors_update', { id, data })),
+  deleteVendor: (id: string) => withAutoSync(invoke<any>('vendors_delete', { id })),
   getVendor: (id: string) => invoke<any>('vendors_get', { id }),
   addVendorToWarehouse: (vendorId: string, warehouseId: string) =>
-    invoke<any>('vendor_warehouse_add', { vendorId, warehouseId }),
+    withAutoSync(invoke<any>('vendor_warehouse_add', { vendorId, warehouseId })),
   removeVendorFromWarehouse: (vendorId: string, warehouseId: string) =>
-    invoke<any>('vendor_warehouse_remove', { vendorId, warehouseId }),
+    withAutoSync(invoke<any>('vendor_warehouse_remove', { vendorId, warehouseId })),
 
   // -----------------------------
   // PRODUCTS
@@ -169,20 +198,22 @@ export const tauriApi = {
     price: number
     sku?: string
     description?: string
-  }) => invoke<any>('products_create', { data }),
+  }) => withAutoSync(invoke<any>('products_create', { data })),
   updateProduct: (id: string, data: any) =>
-    invoke<any>('products_update', { id, data }),
-  deleteProduct: (id: string) => invoke<any>('products_delete', { id }),
+    withAutoSync(invoke<any>('products_update', { id, data })),
+  deleteProduct: (id: string) => withAutoSync(invoke<any>('products_delete', { id })),
   getProduct: (id: string) => invoke<any>('products_get', { id }),
 
   // -----------------------------
   // DATABASE IMPORT / EXPORT
   // -----------------------------
   importDatabase: (name: string, buffer: number[] | Uint8Array) =>
-    invoke<any>('db_import', {
-      name,
-      buffer: Array.isArray(buffer) ? buffer : Array.from(buffer)
-    }),
+    withAutoSync(
+      invoke<any>('db_import', {
+        name,
+        buffer: Array.isArray(buffer) ? buffer : Array.from(buffer)
+      })
+    ),
   exportCSV: (tableName: string) => invoke<any>('export_csv', { tableName }),
   exportExcel: (tableName: string) => invoke<any>('export_excel', { tableName }),
   exportSQL: () => invoke<any>('export_sql'),
@@ -198,39 +229,46 @@ export const tauriApi = {
     productId: string
     quantity: number
   }) =>
-    invoke<any>('inventory_set', {
-      vendorId: data.vendorId,
-      warehouseId: data.warehouseId,
-      productId: data.productId,
-      quantity: Number(data.quantity)
-    }),
+    withAutoSync(
+      invoke<any>('inventory_set', {
+        vendorId: data.vendorId,
+        warehouseId: data.warehouseId,
+        productId: data.productId,
+        quantity: Number(data.quantity)
+      })
+    ),
   updateInventoryQuanity: (data: { inventoryId: string; quantity: number }) =>
-    invoke<any>('inventory_update_quantity', {
-      inventoryId: data.inventoryId,
-      quantity: Number(data.quantity)
-    }),
+    withAutoSync(
+      invoke<any>('inventory_update_quantity', {
+        inventoryId: data.inventoryId,
+        quantity: Number(data.quantity)
+      })
+    ),
   updateInventory: (id: string, quantity: number) =>
-    invoke<any>('inventory_update_quantity', {
-      inventoryId: id,
-      quantity: Number(quantity)
-    }),
-  deleteInventory: (id: string) => invoke<any>('inventory_delete', { id }),
+    withAutoSync(
+      invoke<any>('inventory_update_quantity', {
+        inventoryId: id,
+        quantity: Number(quantity)
+      })
+    ),
+  deleteInventory: (id: string) => withAutoSync(invoke<any>('inventory_delete', { id })),
   getInventory: (id: string) => invoke<any>('inventory_get', { id }),
 
   // -----------------------------
   // DELIVERY ORDERS
   // -----------------------------
   listDeliveryOrders: () => invoke<any>('orders_list'),
-  createDeliveryOrder: (data: any) => invoke<any>('orders_create', { data }),
+  createDeliveryOrder: (data: any) =>
+    withAutoSync(invoke<any>('orders_create', { data })),
   createClientDeliveryOrder: (data: any) =>
-    invoke<any>('orders_client_create', { data }),
+    withAutoSync(invoke<any>('orders_client_create', { data })),
   updateDeliveryOrder: (id: string, data: any) =>
-    invoke<any>('orders_update', { id, data }),
+    withAutoSync(invoke<any>('orders_update', { id, data })),
   assignAgent: (orderId: string, agentId: string | null) =>
-    invoke<any>('orders_assign_agent', { orderId, agentId }),
+    withAutoSync(invoke<any>('orders_assign_agent', { orderId, agentId })),
   updateDeliveryStatus: (orderId: string, status: string) =>
-    invoke<any>('orders_update_status', { orderId, status }),
-  deleteDeliveryOrder: (id: string) => invoke<any>('orders_delete', { id }),
+    withAutoSync(invoke<any>('orders_update_status', { orderId, status })),
+  deleteDeliveryOrder: (id: string) => withAutoSync(invoke<any>('orders_delete', { id })),
   getDeliveryOrder: (id: string) => invoke<any>('orders_get', { id }),
 
   // -----------------------------
@@ -238,7 +276,7 @@ export const tauriApi = {
   // -----------------------------
   listRemittances: () => invoke<any>('remittances_list'),
   createRemittance: (payload: any) =>
-    invoke<any>('remittances_create', { payload }),
+    withAutoSync(invoke<any>('remittances_create', { payload })),
   addRemittancePayment: (payload: {
     remittanceId: string
     vendorId?: string
@@ -246,7 +284,7 @@ export const tauriApi = {
     method?: string
     reference?: string
     notes?: string
-  }) => invoke<any>('remittances_add_payment', { payload }),
+  }) => withAutoSync(invoke<any>('remittances_add_payment', { payload })),
   getRemittance: (id: string) => invoke<any>('remittances_get', { id }),
   getRemittanceMetrics: () => invoke<any>('remittances_metrics'),
 
@@ -263,7 +301,7 @@ export const tauriApi = {
     type: string
     description?: string
     amount: number
-  }) => invoke<any>('accounting_create_expense', { data }),
+  }) => withAutoSync(invoke<any>('accounting_create_expense', { data })),
 
   // -----------------------------
   // DASHBOARD

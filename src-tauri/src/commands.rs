@@ -664,12 +664,27 @@ pub fn warehouses_get(state: State<'_, AppState>, id: String) -> Value {
 
 #[tauri::command]
 pub fn warehouses_delete(state: State<'_, AppState>, id: String) -> Value {
-    let conn = match state.db.lock() {
+    let mut conn = match state.db.lock() {
         Ok(c) => c,
         Err(_) => return fail("Database lock error"),
     };
-    match conn.execute(r#"DELETE FROM "Warehouse" WHERE id = ?1"#, params![id]) {
-        Ok(_) => ok(true),
+    let res = (|| -> rusqlite::Result<()> {
+        let tx = conn.transaction()?;
+        tx.execute(
+            r#"DELETE FROM "StockTransferLog" WHERE fromWarehouseId = ?1 OR toWarehouseId = ?1"#,
+            params![id],
+        )?;
+        tx.execute(r#"DELETE FROM "Inventory" WHERE warehouseId = ?1"#, params![id])?;
+        tx.execute(
+            r#"UPDATE "DeliveryOrder" SET warehouseId = NULL WHERE warehouseId = ?1"#,
+            params![id],
+        )?;
+        tx.execute(r#"DELETE FROM "Warehouse" WHERE id = ?1"#, params![id])?;
+        tx.commit()?;
+        Ok(())
+    })();
+    match res {
+        Ok(()) => ok(true),
         Err(e) => {
             eprintln!("warehouses_delete error: {e}");
             fail("Failed to delete warehouse")
@@ -1603,11 +1618,23 @@ pub fn vendors_delete(state: State<'_, AppState>, id: String) -> Value {
     if id.trim().is_empty() {
         return fail("Vendor ID is required");
     }
-    let conn = match state.db.lock() {
+    let mut conn = match state.db.lock() {
         Ok(c) => c,
         Err(_) => return fail("Database lock error"),
     };
-    match conn.execute(r#"DELETE FROM "Vendor" WHERE id = ?1"#, params![id]) {
+    let res = (|| -> rusqlite::Result<usize> {
+        let tx = conn.transaction()?;
+        tx.execute(
+            r#"DELETE FROM "StockTransferLog" WHERE productId IN (SELECT id FROM "Product" WHERE vendorId = ?1)"#,
+            params![id],
+        )?;
+        tx.execute(r#"DELETE FROM "Inventory" WHERE vendorId = ?1"#, params![id])?;
+        tx.execute(r#"DELETE FROM "Product" WHERE vendorId = ?1"#, params![id])?;
+        let deleted = tx.execute(r#"DELETE FROM "Vendor" WHERE id = ?1"#, params![id])?;
+        tx.commit()?;
+        Ok(deleted)
+    })();
+    match res {
         Ok(0) => fail("Vendor not found"),
         Ok(_) => ok(json!({ "message": "Vendor deleted successfully" })),
         Err(e) => {
@@ -1731,13 +1758,24 @@ pub fn products_create(state: State<'_, AppState>, data: Map<String, Value>) -> 
 
 #[tauri::command]
 pub fn products_delete(state: State<'_, AppState>, id: String) -> Value {
-    let conn = match state.db.lock() {
+    let mut conn = match state.db.lock() {
         Ok(c) => c,
         Err(_) => return fail("Database lock error"),
     };
-    match conn.execute(r#"DELETE FROM "Product" WHERE id = ?1"#, params![id]) {
-        Ok(_) => ok(true),
-        Err(_) => fail("Failed to delete product"),
+    let res = (|| -> rusqlite::Result<()> {
+        let tx = conn.transaction()?;
+        tx.execute(r#"DELETE FROM "StockTransferLog" WHERE productId = ?1"#, params![id])?;
+        tx.execute(r#"DELETE FROM "Inventory" WHERE productId = ?1"#, params![id])?;
+        tx.execute(r#"DELETE FROM "Product" WHERE id = ?1"#, params![id])?;
+        tx.commit()?;
+        Ok(())
+    })();
+    match res {
+        Ok(()) => ok(true),
+        Err(e) => {
+            eprintln!("products_delete error: {e}");
+            fail("Failed to delete product")
+        }
     }
 }
 

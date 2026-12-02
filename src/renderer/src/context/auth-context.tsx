@@ -116,9 +116,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         syncNow(true)
       }
     }
+    const handleFocus = async () => {
+      if (!session.authenticated || !session.hasToken) return
+      const ok = await checkConnection()
+      if (ok) syncNow(true)
+    }
     const handleOffline = () => setIsOnline(false)
 
     window.addEventListener('online', handleOnline)
+    window.addEventListener('focus', handleFocus)
     window.addEventListener('offline', handleOffline)
 
     // Initial silent sync + periodic background sync so Dashboard & roles stay up-to-date
@@ -129,14 +135,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const interval = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return
       const ok = await checkConnection()
       if (ok && session.authenticated && session.hasToken) {
         syncNow(true)
       }
-    }, 60_000)
+    }, 25_000)
 
     return () => {
       window.removeEventListener('online', handleOnline)
+      window.removeEventListener('focus', handleFocus)
       window.removeEventListener('offline', handleOffline)
       clearInterval(interval)
     }
